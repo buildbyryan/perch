@@ -1,0 +1,290 @@
+// 三种右键菜单的内容:标签页、收藏/固定项、空间。
+
+import { addItemFromTab, backToItem, closeItemTab, duplicateItem, editItem, moveItem, moveItemToSpace, removeItem, savePageAsItem, syncItemToTab } from './items.js';
+import { ARCHIVE_CHOICES, canDiscard, durationParts, isAway, isUnloaded, pinnedItems } from './logic.js';
+import { closeFolderTabs, createFolder, deleteFolder, findFolder, moveToFolder, renameFolder, toggleFolderNoHistory } from './folders.js';
+import { render } from './render.js';
+import { addSpace, deleteSpace, editSpace, switchSpace, toggleNoHistory } from './spaces.js';
+import { activeSpace, archiveHours, bind, itemByTab, setTabSpace, listedParent, listedTabs, setTabParent, state, tabAlias, tabParent, tabSpace, tabs, visibleTabs, windowId } from './store.js';
+import { closeTab, closeWithUndo, discardTabs, editTabAlias, moveTabToSpace, toggleAutoDiscard } from './tabs.js';
+import { $, faviconFor, h, icon } from './dom.js';
+import { formatDuration, LANGS, langPref, setLangPref, t } from './i18n.js';
+import { lastSessionCount, restoreLastSession } from './restore.js';
+import { copyText, hideMenu, openSearch, showMenu } from './ui.js';
+import { hasArcBackup, openArcImport, restoreBeforeArcImport } from './arcimport.js';
+
+// 整个空间、整个文件夹一起休眠时跳过设成「保持唤醒」的(放音乐、聊天这类要在后台一直跑的);单独点它、多选里选了它照样休眠
+const notKeptAwake = (tab) => tab.autoDiscardable !== false;
+
+// 内存相关的两项:休眠(手动让 Chrome 回收),以及保持唤醒(不许 Chrome 自动回收)。tab 为空(项没开着)时不显示
+function memoryItems(tab) {
+  if (!tab) return [];
+  const keep = tab.autoDiscardable === false;
+  return [
+    // 已经在休眠的置灰,鼠标提示里说明原因。当前标签页也能休眠:先切到旁边的(见 tabs.js 的 discardTabs)
+    {
+      icon: 'sleep',
+      label: t('sleep'),
+      disabled: isUnloaded(tab),
+      title: isUnloaded(tab) ? t('alreadyAsleepTip') : null,
+      run: () => discardTabs([tab], { withActive: true }),
+    },
+    { icon: keep ? 'unlock' : 'lock', label: keep ? t('stopKeepAwake') : t('keepAwake'), run: () => toggleAutoDiscard(tab) },
+  ];
+}
+
+// 硬性重新加载:不走缓存,整页重新从服务器取,和 Ctrl/⌘+Shift+R 一样(菜单里不标快捷键,免得菜单变宽)。没开着的项不显示
+function hardReloadItem(list) {
+  if (!list.length) return null;
+  return {
+    icon: 'reload',
+    label: t('hardReload'),
+    run: () => list.forEach((x) => chrome.tabs.reload(x.id, { bypassCache: true }).catch(() => {})),
+  };
+}
+
+// 多选时右键其中一个:对选中的这一批标签页操作(关闭可以撤销)
+function selectionMenu(e, list) {
+  const n = list.length;
+  showMenu(e, [
+    { header: t('nTabs', { n }) },
+    hardReloadItem(list),
+    { icon: 'sleep', label: t('sleep'), disabled: list.every(isUnloaded), run: () => discardTabs(list, { withActive: true }) },
+    '-',
+    ...state.spaces
+      .filter((s) => s.id !== state.activeSpaceId)
+      .map((s) => ({
+        icon: 'dot',
+        color: s.color,
+        label: t('moveToSpace', { name: s.name }),
+        run: async () => {
+          for (const x of list) await moveTabToSpace(x.id, s.id);
+          await switchSpace(s.id, list[0].id);
+        },
+      })),
+    '-',
+    { icon: 'close', label: t('close'), run: () => closeWithUndo(list, t('closedTabs', { n })) },
+  ]);
+}
+
+export function tabMenu(e, tab) {
+  const selected = visibleTabs()
+    .map((x) => x.tab)
+    .filter((x) => x.highlighted);
+  if (selected.length > 1 && tab.highlighted) return selectionMenu(e, selected);
+  // 只算列表里看得见的:搜索过滤掉的标签页不会被关掉
+  const visible = visibleTabs().map((x) => x.tab);
+  const below = visible.slice(visible.findIndex((t) => t.id === tab.id) + 1);
+  const children = listedTabs().filter((t) => tabParent.get(t.id) === tab.id).map((t) => t.id);
+  showMenu(e, [
+    { icon: 'edit', label: tabAlias.has(tab.id) ? t('editAlias') : t('setAlias'), run: () => editTabAlias(tab.id) },
+    '-',
+    { icon: 'pin', label: t('pinTab'), title: t('pinTabTip'), run: () => addItemFromTab(tab, 'pin') },
+    { icon: 'star', label: t('addToFavs'), run: () => addItemFromTab(tab, 'fav') },
+    '-',
+    { icon: 'link', label: t('copyLink'), run: () => copyText(tab.url, t('copied')) },
+    { icon: 'copy', label: t('duplicateTab'), run: () => chrome.tabs.duplicate(tab.id) },
+    hardReloadItem([tab]),
+    // 只在正在发声或已经静音时显示,和行上的喇叭按钮一致
+    (tab.audible || tab.mutedInfo?.muted) && { icon: tab.mutedInfo?.muted ? 'sound' : 'muted', label: tab.mutedInfo?.muted ? t('unmute') : t('mute'), run: () => chrome.tabs.update(tab.id, { muted: !tab.mutedInfo?.muted }) },
+    ...memoryItems(tab),
+    // 移动:子标签层级,以及移到别的空间
+    '-',
+    listedParent(tab.id) != null && { icon: 'outdent', label: t('unnest'), run: () => setTabParent(tab.id, null).then(render) },
+    children.length > 0 && {
+      icon: 'ungroup',
+      label: t('releaseChildren'),
+      run: async () => {
+        for (const id of children) await setTabParent(id, null);
+        render();
+      },
+    },
+    ...state.spaces
+      .filter((s) => s.id !== state.activeSpaceId)
+      .map((s) => ({ icon: 'dot', color: s.color, label: t('moveToSpace', { name: s.name }), run: () => moveTabToSpace(tab.id, s.id).then(() => switchSpace(s.id, tab.id)) })),
+    '-',
+    { icon: 'close', label: t('close'), run: () => closeTab(tab) },
+    below.length > 0 && { icon: 'closeBelow', label: t('closeBelow'), danger: true, run: () => closeWithUndo(below, t('closedTabs', { n: below.length })) },
+  ]);
+}
+
+export function itemMenu(e, { item, kind, space, folder }) {
+  const tab = tabs.find((t) => t.id === bind.get(item.id));
+  // 标签页点进了别的页面
+  const away = tab && isAway(item.url, tab.url);
+  showMenu(e, [
+    { icon: 'edit', label: t('editItemAlias'), run: () => editItem(item.id) },
+    { icon: 'link', label: t('copyLink'), run: () => copyText(tab?.url || item.url, t('copied')) },
+    // 复制:在它正下方多一个一样的收藏/固定标签(见 items.js 的 duplicateItem)
+    { icon: 'copy', label: t('duplicateTab'), run: () => duplicateItem(item.id) },
+    tab && hardReloadItem([tab]),
+    away && { icon: 'back', label: kind === 'fav' ? t('backToFav') : t('backToPin'), run: () => backToItem(item) },
+    // 对当前页面的操作:另存一份,或者拿它替换原来的地址;标签页本身不动
+    away && '-',
+    away && { header: t('currentPage') },
+    away && { icon: 'star', label: t('saveToFavs'), run: () => savePageAsItem(tab, 'fav') },
+    away && { icon: 'pin', label: t('pinTab'), title: t('pinTabTip'), run: () => savePageAsItem(tab, 'pin') },
+    away && { icon: 'swap', label: kind === 'fav' ? t('replaceFavUrl') : t('replacePinUrl'), run: () => syncItemToTab(item.id, tab) },
+    '-',
+    bind.has(item.id) && { icon: 'minus', label: t('close'), run: () => closeItemTab(item) },
+    ...memoryItems(tab),
+    // 移动:收藏和固定标签之间、文件夹进出、移到别的空间
+    '-',
+    kind === 'fav'
+      ? { icon: 'move', label: t('moveToPins'), title: t('moveToPinsTip'), run: () => moveItem(item.id, 'pin') }
+      : { icon: 'move', label: t('moveToFavs'), run: () => moveItem(item.id, 'fav') },
+    folder && { icon: 'outdent', label: t('moveOutOfFolder'), run: () => moveToFolder(item.id, null) },
+    ...(kind === 'pin'
+      ? state.spaces.filter((s) => s.id !== space.id).map((s) => ({ icon: 'dot', color: s.color, label: t('moveToSpace', { name: s.name }), run: () => moveItemToSpace(item.id, s.id).then(() => switchSpace(s.id, bind.get(item.id))) }))
+      : []),
+    // 字比较多,放在这一组最后
+    kind === 'pin' && { icon: 'folderPlus', label: t('newFolderWithItem'), run: () => createFolder(item.id) },
+    '-',
+    { icon: kind === 'fav' ? 'trash' : 'unpin', label: kind === 'fav' ? t('removeFromFavs') : t('unpin'), danger: true, run: () => removeItem(item.id, false) },
+  ]);
+}
+
+export function folderMenu(e, id) {
+  const folder = findFolder(id)?.folder;
+  if (!folder) return;
+  const folderTabs = folder.items.map((i) => tabs.find((t) => t.id === bind.get(i.id))).filter(Boolean);
+  const sleepable = folderTabs.filter(notKeptAwake);
+  showMenu(e, [
+    { icon: 'edit', label: t('rename'), run: () => renameFolder(id) },
+    { icon: folder.noHistory ? 'eye' : 'eyeOff', label: folder.noHistory ? t('turnOffNoHistory') : t('turnOnNoHistory'), run: () => toggleFolderNoHistory(id) },
+    // 正在看的那个也一起休眠(先切走),所以只要有醒着的就能点
+    { icon: 'sleep', label: t('sleepFolder'), disabled: sleepable.every(isUnloaded), title: sleepable.every(isUnloaded) ? t('nothingToSleep') : null, run: () => discardTabs(sleepable, { withActive: true }) },
+    // 一个都没开着时置灰
+    { icon: 'close', label: t('closeFolderTabs'), disabled: !folderTabs.length, title: folderTabs.length ? null : t('nothingToClose'), run: () => closeFolderTabs(id) },
+    '-',
+    { icon: 'trash', label: t('deleteFolder'), danger: true, run: () => deleteFolder(id) },
+  ]);
+}
+
+export function spaceMenu(e, id) {
+  const space = state.spaces.find((s) => s.id === id);
+  // 这个空间的标签页:列表里属于它的,加上它的固定标签开着的(收藏所有空间共用,不算)
+  const byTab = itemByTab();
+  const pinnedTabIds = new Set(space ? pinnedItems(space).map((i) => bind.get(i.id)) : []);
+  const spaceTabs = tabs.filter((t) => pinnedTabIds.has(t.id) || (!byTab.has(t.id) && tabSpace.get(t.id) === id)).filter(notKeptAwake);
+  // 「搜索」:窄侧边栏里空间名后面只有「…」、没有放大镜(和 Arc 一样),搜索入口放到这里,点了和点放大镜一样展开搜索框。
+  // 右边标上快捷键;自己画这一行(带 key 这个类),窄侧边栏里其他菜单项右边的灰色小字会藏起来,快捷键要留着(见 sidepanel.css)。
+  // 搜的是当前空间,所以只在当前空间的菜单里有(底部圆点上右键别的空间时没有)
+  const searchRow =
+    id === activeSpace().id &&
+    h('button', { class: 'key', onclick: () => (hideMenu(), openSearch()) }, icon('search'), h('span', { class: 'label' }, t('searchMenu')), h('span', { class: 'note' }, '/'));
+  showMenu(e, [
+    searchRow && { el: searchRow },
+    searchRow && '-',
+    { icon: 'edit', label: t('editSpace'), run: () => editSpace(id) },
+    { icon: 'plus', label: t('newSpaceMenu'), run: addSpace },
+    id === activeSpace().id && { icon: 'folderPlus', label: t('newFolderMenu'), run: () => createFolder() },
+    { icon: space?.noHistory ? 'eye' : 'eyeOff', label: space?.noHistory ? t('turnOffNoHistory') : t('turnOnNoHistory'), run: () => toggleNoHistory(id) },
+    { icon: 'sleep', label: t('sleepSpace'), disabled: !spaceTabs.some(canDiscard), title: spaceTabs.some(canDiscard) ? null : t('nothingToSleep'), run: () => discardTabs(spaceTabs) },
+    state.spaces.length > 1 && '-',
+    state.spaces.length > 1 && { icon: 'trash', label: t('deleteSpace'), danger: true, run: () => deleteSpace(id) },
+  ]);
+}
+
+// 今日标签自动归档(菜单里叫「久未查看的标签页自动关闭」):⊘ 不归档,或者多久没碰就归档(12 小时、1 天、7 天)。
+// 名字一行放不下,名字在上、选项在下(见 sidepanel.css 的 .archive-pick)
+function archivePicker() {
+  const opts = h('span', { class: 'opts' });
+  const paint = (v) => opts.querySelectorAll('i').forEach((el) => el.classList.toggle('on', +el.dataset.v === v));
+  const pick = (v) => {
+    chrome.storage.local.set({ archiveAfter: v });
+    paint(v);
+  };
+  const label = (n) => (n % 24 ? `${n}h` : `${n / 24}d`);
+  opts.append(
+    h('i', { class: 'off', 'aria-label': t('archiveOff'), title: t('archiveOff'), data: { v: 0 }, onclick: () => pick(0) }, icon('ban')),
+    ...ARCHIVE_CHOICES.map((n) => h('i', { data: { v: n }, 'aria-label': formatDuration(n % 24 ? { unit: 'hours', n } : { unit: 'days', n: n / 24 }), onclick: () => pick(n) }, label(n)))
+  );
+  paint(archiveHours);
+  return h('div', { class: 'leaf-pick archive-pick', title: t('archiveTip') }, icon('recent'), h('span', { class: 'label' }, t('archive')), opts);
+}
+
+// 右下角的设置按钮:界面语言、久未查看的标签页多久自动关闭、从 Arc 导入、导入过的可以恢复到导入之前。语言存到 chrome.storage.local,所有窗口的侧边栏收到变化后一起换(见 events.js)
+export function settingsMenu(e) {
+  // 贴着按钮上方、右对齐弹出,不盖住底部这一行
+  const anchor = e.currentTarget.getBoundingClientRect();
+  const pick = (value, label) => ({ icon: langPref() === value ? 'check' : null, label, run: () => chrome.storage.local.set({ lang: value }) });
+  showMenu(e, [
+    { header: t('language') },
+    pick('auto', t('langAuto')),
+    pick('zh', LANGS.zh),
+    pick('en', LANGS.en),
+    '-',
+    { el: archivePicker() },
+    '-',
+    { icon: 'import', label: t('importFromArc'), run: openArcImport },
+    hasArcBackup() && { icon: 'back', label: t('arcRestore'), run: restoreBeforeArcImport },
+  ]);
+  const menu = $('#menu');
+  menu.dataset.from = 'settings';
+  menu.style.left = Math.max(4, anchor.right - menu.offsetWidth) + 'px';
+  menu.style.top = Math.max(4, anchor.top - menu.offsetHeight - 6) + 'px';
+}
+
+// 重新打开归档的标签页:放回它原来的空间(空间还在的话),并从归档里拿掉这一条(同一次归档了两个同网址的,只拿掉一条)
+export async function reopenArchived(entry) {
+  const tab = await chrome.tabs.create({ url: entry.url, windowId });
+  if (state.spaces.some((s) => s.id === entry.spaceId)) await setTabSpace(tab.id, entry.spaceId);
+  const { archive = [] } = await chrome.storage.local.get('archive');
+  const i = archive.findIndex((a) => a.url === entry.url && a.at === entry.at);
+  if (i >= 0) archive.splice(i, 1);
+  await chrome.storage.local.set({ archive });
+}
+
+// 「多久以前」:Chrome 记的关闭时间是秒
+function ago(seconds) {
+  return t('ago', { duration: formatDuration(durationParts(Date.now() - seconds * 1000)) });
+}
+
+// 最近关闭的标签页:用 Chrome 自己的记录(只有本次启动以来的),不分空间;整个窗口的关闭记录跳过。
+// 点一下用 Chrome 的方式恢复(保留前进后退记录),恢复出来的标签页归入当前空间
+export async function recentMenu(e) {
+  // 列表贴着按钮上方、左对齐弹出,不盖住底部这一行(按钮的位置要在等待之前记下)
+  const anchor = e.currentTarget.getBoundingClientRect();
+  const pos = { clientX: anchor.left, clientY: anchor.top, preventDefault() {} };
+  const [sessions, { archive = [] }] = await Promise.all([chrome.sessions.getRecentlyClosed({ maxResults: 25 }).catch(() => []), chrome.storage.local.get('archive')]);
+  // 自动归档关掉的标签页 Chrome 也记在「最近关闭」里:下面「已归档」里列出来的那几条,上面不重复列(同一网址、关闭时间相差一分钟以内)
+  const shownArchive = archive.slice(0, 8);
+  const dup = (s) => shownArchive.some((a) => a.url === s.tab.url && Math.abs(s.lastModified * 1000 - a.at) < 60000);
+  const closed = sessions.filter((s) => s.tab && !dup(s)).slice(0, 10);
+  showMenu(pos, [
+    { header: closed.length ? t('recentlyClosed') : t('noRecentlyClosed') },
+    ...closed.map(({ tab, lastModified }) => ({
+      img: tab.favIconUrl && /^(https?|data):/.test(tab.favIconUrl) ? tab.favIconUrl : faviconFor(tab.url || 'about:blank'),
+      label: tab.title || tab.url,
+      title: tab.url,
+      note: ago(lastModified),
+      run: () => chrome.sessions.restore(tab.sessionId).catch(() => {}),
+    })),
+    // 自动归档关掉的(见 src/archive.js):放在刚关掉的下面,这个菜单最常用来找回刚关的页面
+    shownArchive.length && '-',
+    shownArchive.length && { header: t('archived') },
+    ...shownArchive.map((a) => ({
+      img: a.icon && /^(https?|data):/.test(a.icon) ? a.icon : faviconFor(a.url || 'about:blank'),
+      label: a.title || a.url,
+      title: a.url,
+      note: ago(a.at / 1000),
+      run: () => reopenArchived(a),
+    })),
+    '-',
+    // 上次没恢复的标签页:顶部的提示关掉了也能在这里恢复
+    lastSessionCount() > 0 && { icon: 'reload', label: t('restoreLastSession', { n: lastSessionCount() }), run: restoreLastSession },
+    // 完整的浏览历史:Chrome 自己的历史记录页,右边标上它的快捷键
+    {
+      icon: 'external',
+      link: true,
+      label: t('openHistory'),
+      note: /Mac/i.test(navigator.platform) ? '⌘Y' : 'Ctrl+H',
+      run: () => chrome.tabs.create({ url: 'chrome://history', windowId }),
+    },
+  ]);
+  // 用 offsetWidth/Height:弹出动画还在缩放时,getBoundingClientRect 量到的尺寸偏小
+  const menu = $('#menu');
+  menu.style.left = Math.max(4, Math.min(anchor.left, innerWidth - menu.offsetWidth - 4)) + 'px';
+  menu.style.top = Math.max(4, anchor.top - menu.offsetHeight - 6) + 'px';
+}

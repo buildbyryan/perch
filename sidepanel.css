@@ -1,0 +1,1208 @@
+:root {
+  color-scheme: light dark;
+  --accent: #6b7cff;
+  /* 整个界面的颜色都由空间主题色 --accent 调出来 */
+  /* 主题色是空间自己的颜色,可能很浅(从 Arc 导入的颜色是任意的)。直接拿来当底色或当字,有的地方会看不清,所以分出两个变体:
+     --accent-fill:当底色用(主按钮、菜单悬停行、角标),亮度压到 0.52 以下,上面一律白字,对比度 4.5:1 以上
+     (很饱和的绿、青、黄绿压暗后会超出屏幕能显示的范围,浏览器截回来时又变亮一点,所以压到 0.52 而不是 0.55);
+     --accent-ink:当字、图标用,亮色模式压到 0.5 以下(暗色模式见下面,提到 0.78 以上),压在侧边栏底色上看得清 */
+  --accent-fill: oklch(from var(--accent) min(l, 0.52) c h);
+  --accent-ink: oklch(from var(--accent) min(l, 0.5) c h);
+  --bg1: color-mix(in oklch, var(--accent) 26%, #fff);
+  --bg2: color-mix(in oklch, var(--accent) 13%, #f7f7f9);
+  --fg: color-mix(in oklch, var(--accent) 22%, #14151a);
+  --fg-2: color-mix(in srgb, var(--fg) 62%, transparent);
+  --fg-3: color-mix(in srgb, var(--fg) 38%, transparent);
+  --fill: color-mix(in srgb, var(--fg) 6%, transparent);
+  --fill-hover: color-mix(in srgb, var(--fg) 10%, transparent);
+  --line: color-mix(in srgb, var(--fg) 11%, transparent);
+  --card: rgba(255, 255, 255, 0.92);
+  --card-soft: rgba(255, 255, 255, 0.5);
+  --row-active: rgba(255, 255, 255, 0.45);
+  /* 列表里行和行之间的空:5(一行 36 高,每行 41);长出来、收起的动画和拖动时插入位置的线都按它算 */
+  --row-gap: 5px;
+  --folder-front: rgba(255, 255, 255, 0.92);
+  /* 子项(文件夹里的、子标签)每一层往里缩多少:16 */
+  --indent: 16px;
+  --row-active-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.09);
+  --pop: rgba(255, 255, 255, 0.88);
+  --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.08), 0 3px 8px rgba(0, 0, 0, 0.05);
+  --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 10px 32px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg1: color-mix(in oklch, var(--accent) 24%, #17181c);
+    --bg2: color-mix(in oklch, var(--accent) 9%, #131417);
+    --fg: color-mix(in oklch, var(--accent) 12%, #f2f3f7);
+    --card: rgba(255, 255, 255, 0.17);
+    --card-soft: rgba(255, 255, 255, 0.08);
+    --row-active: rgba(255, 255, 255, 0.14);
+    --folder-front: rgba(255, 255, 255, 0.22);
+    --row-active-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --pop: rgba(38, 39, 46, 0.9);
+    --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 3px rgba(0, 0, 0, 0.35);
+    --pop-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 12px 36px rgba(0, 0, 0, 0.55);
+    --accent-ink: oklch(from var(--accent) max(l, 0.78) c h);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+/* 两指横扫留给切空间(见 src/swipe.js),不让浏览器拿去做别的 */
+html, body, #scroll { overscroll-behavior-x: none; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, var(--bg1), var(--bg2)) fixed;
+  color: var(--fg);
+  font: 500 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  /* 和 Mac 原生程序一样用系统默认的画字方式:「抗锯齿」会把笔画画细,同样的字会淡一截 */
+  -webkit-font-smoothing: auto;
+  user-select: none;
+}
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
+/* 键盘焦点框、输入框的焦点光圈用当字用的空间色(--accent-ink):空间色很浅时也看得清 */
+button:focus-visible, .row:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.i { display: grid; place-items: center; }
+svg { display: block; }
+
+/* 地址 / 搜索栏 */
+/* 左右留 8,和下面的列表(#scroll)一样宽 */
+header { padding: 12px 8px 0; }
+/* 切空间时左右滑动的部分:#pane 是真的内容,.pane-ghost 是切换瞬间复制出来的旧空间(见 src/motion.js)。
+   #stage 裁掉滑出去的部分 */
+#stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+#pane { flex: 1; min-height: 0; display: flex; flex-direction: column; will-change: transform; }
+.pane-ghost { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
+/* 收藏夹和空间名在顶部、不随列表滚动(参考 Arc);列表两头用渐隐代替硬边的分隔线 */
+header #favs { transition: margin 0.18s; }
+body.searching header #favs { margin-top: 8px; }
+/* 列表两头的渐隐:滚下去了,顶端一小段淡掉;下面还有没露出来的,底端一小段淡掉(见 render.js 的 updateScrollFades) */
+#scroll {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+}
+body.scrolled #scroll { --fade-top: 16px; }
+body.more-below #scroll { --fade-bottom: 24px; }
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 11px;
+  background: var(--fill);
+  color: var(--fg-3);
+  transition: background 0.15s, box-shadow 0.15s, height 0.18s, opacity 0.15s;
+}
+/* 平时收起(高度 0),body.searching 时展开(见 ui.js 的 openSearch) */
+body:not(.searching) .search { height: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+.search:hover { background: var(--fill-hover); }
+.search:focus-within {
+  background: var(--card);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow), 0 0 0 1.5px var(--accent-ink);
+}
+#search {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+#search::placeholder { color: var(--fg-3); }
+
+#scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 键盘选中的光圈弹出时会放大到超出列表宽度,横向不滚动,只裁掉 */
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  /* 底部多留一截:滚到最下面时,最后几行不会被底部的提示条挡住 */
+  /* 左右留 8:顶层那一行的图标离侧边栏左边 18、字从 44 起(以前是 12) */
+  padding: 4px 8px 56px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+/* 收藏夹 */
+.grid {
+  /* --cols 由 layoutFavs() 按数量和宽度算出;最后一行不满时格子不拉宽,靠左(和 Arc 一样) */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-radius: 11px;
+}
+.tile {
+  position: relative;
+  /* 每块高 47,块与块之间空 8(横竖都是),宽度按一行几个平分(src/logic.js 的 favColumns);
+     不拉宽:最后一行不满时,格子和上面的一样宽、靠左(165 宽时一排两个,每个约 70 宽) */
+  flex: 0 0 calc((100% - (var(--cols, 1) - 1) * 8px) / var(--cols, 1) - 0.1px);
+  height: 47px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--fill);
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+}
+.tile:hover { background: var(--fill-hover); }
+.tile:active { transform: scale(0.95); }
+.tile.open { background: var(--card-soft); }
+.tile.active { background: var(--card); box-shadow: var(--shadow); }
+/* 开着的收藏:鼠标移上去时右上角的小关闭按钮,出现时盖住发声的小喇叭 */
+.tile .tile-close {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--fg-2);
+}
+.tile .tile-close svg { width: 10px; height: 10px; }
+.tile:hover .tile-close { display: grid; }
+.tile:hover .tile-sound { display: none; }
+.tile .tile-close:hover { color: var(--fg); background: var(--card); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+/* 收藏的标签页在发声:图标右上角的小喇叭,点了切换静音 */
+.tile .tile-sound {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--fg-2);
+}
+.tile .tile-sound svg { width: 11px; height: 11px; }
+/* 收藏点进了别的页面:关闭按钮换成主题色的「回到收藏地址」,和固定标签的回家按钮一样 */
+.tile .tile-close.back { color: var(--accent-ink); }
+.tile .tile-close.back svg { width: 11px; height: 11px; }
+.tile .tile-sound:hover { color: var(--fg); }
+/* 正在发出声音:喇叭变成主题色,两道声波一前一后闪动,让人注意到是哪个标签页在响 */
+.playing { color: var(--accent-ink) !important; }
+.playing svg path:nth-child(2) { animation: sound-wave 1.2s ease-in-out infinite; }
+.playing svg path:nth-child(3) { animation: sound-wave 1.2s ease-in-out 0.2s infinite; }
+@keyframes sound-wave {
+  0%, 100% { opacity: 0.2; }
+  40% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playing svg path { animation: none; }
+}
+/* 休眠了多久:变淡的行尾的一小段灰字 */
+.row .slept { flex: none; margin-left: 2px; color: var(--fg-3); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 保持唤醒:收藏图标右下角的小锁,固定标签和标签页标题右边的小锁 */
+.tile .tile-keep {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--fg-2);
+}
+.tile .tile-keep svg { width: 10px; height: 10px; }
+.row .keep { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--fg-3); }
+/* 标签页开在别的窗口里的收藏和固定标签:固定标签在标题右边、收藏在磁贴里的左下角显示一个带往外箭头的小窗口。
+   只是状态,不是按钮:灰色、没有底和阴影,也不接鼠标(点到它就是点这一项,说明写在整项的鼠标提示里) */
+.row .elsewhere { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--fg-3); pointer-events: none; }
+.row .elsewhere svg { width: 12px; height: 12px; }
+.tile .tile-elsewhere {
+  position: absolute;
+  left: 5px;
+  bottom: 4px;
+  display: grid;
+  color: var(--fg-3);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.tile .tile-elsewhere svg { width: 11px; height: 11px; }
+/* 点了开在别的窗口里的项:不闪按下的底色,换成「跳出去」的动效(见 render.js 的 markJump):
+   整项往右冲一下再弹回,小窗口标记往右滑、变成主题色再回来 */
+/* 按下时保持悬停的样子(行是 --fill、磁贴是 --fill-hover),磁贴也不缩 */
+.row.elsewhere-item:active { background: var(--fill); }
+.tile.elsewhere-item:active { background: var(--fill-hover); transform: none; }
+.jumping { animation: jump-out 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) var(--jump-delay, 0s) both; }
+/* 跳的时候和跳完、鼠标还没动之前(hold-hover),样子定在点下去时的悬停状态:
+   往右冲时鼠标会一会儿在上面一会儿不在,焦点跳去别的窗口后本窗口的悬停也可能没了,底色和悬停按钮就会闪、
+   按钮让出位置时小窗口标记还会跳。鼠标一动就交回给浏览器自己判断(见 render.js 的 markJump) */
+#pins .row:is(.jumping, .hold-hover) { background: var(--fill); }
+#favs .tile:is(.jumping, .hold-hover) { background: var(--fill-hover); }
+.row:is(.jumping, .hold-hover) .x, .tile:is(.jumping, .hold-hover) .tile-close { display: grid; }
+.tile:is(.jumping, .hold-hover) .tile-sound { display: none; }
+.jumping :is(.elsewhere, .tile-elsewhere) { animation: jump-mark 0.5s ease-out var(--jump-delay, 0s) both; }
+@keyframes jump-out {
+  0%, 100% { translate: 0; }
+  35% { translate: 5px 0; }
+}
+@keyframes jump-mark {
+  0%, 100% { translate: 0; color: var(--fg-3); }
+  40% { translate: 3px 0; color: var(--accent-ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jumping, .jumping :is(.elsewhere, .tile-elsewhere) { animation: none; }
+}
+.row .keep svg { width: 12px; height: 12px; }
+/* 图标 18 */
+.tile .icon { width: 18px; height: 18px; border-radius: 4px; }
+.tile:not(.open) .icon { opacity: 0.85; }
+
+.hint {
+  flex: 1 0 100%;
+  padding: 11px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 11px;
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: center;
+}
+
+/* 顶部的提示条:上次的标签页没有回来(#restore-bar)、刚装好可以从 Arc 导入(#arc-bar)。出现时高度从 0 展开(下面的内容跟着平滑让开),
+   同时淡入、从上面轻轻落下来;收起时反过来。高度用 grid 的 0fr → 1fr 过渡,不用写死高度 */
+.notice {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-bottom: 0;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+  transform-origin: top center;
+  pointer-events: none;
+  transition: grid-template-rows 0.42s var(--ease), margin 0.42s var(--ease), transform 0.42s var(--ease), opacity 0.2s ease-out;
+}
+.notice.show {
+  grid-template-rows: 1fr;
+  margin-bottom: 8px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: grid-template-rows 0.42s var(--ease), margin 0.42s var(--ease), transform 0.42s var(--ease), opacity 0.3s ease-out 0.06s;
+}
+/* 第一次显示直接到位(见 src/dom.js 的 setNoticeNow) */
+.notice.instant { transition: none; }
+.notice > div { min-height: 0; overflow: hidden; }
+.notice .card {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 11px;
+  background: var(--card-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice, .notice.show { transition: none; }
+}
+/* 提示条上的字是要读的说明,比一般的次要文字深一级(和导入对话框里的说明一样),浅色底上对比度够 4.5:1 */
+.notice span { flex: 1; min-width: 0; color: color-mix(in srgb, var(--fg) 75%, transparent); }
+.notice .act {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.notice .act:hover { background: var(--fill-hover); }
+.notice .ghost svg { width: 10px; height: 10px; }
+
+/* 空间标题 / 分隔线 */
+/* 固定标签折叠(点空间名切换):行由样式藏起来,只留当前正在看的那个;拖到空间名上时全部放出来,方便拖进去。
+   空间名旁的小箭头平时鼠标移上去才出现,折叠时一直在、转向右边,后面标着里面开着几个标签页 */
+/* 空间名、小箭头、数字合成一个点击区域,中间没有空隙 */
+#pins-toggle-area { display: flex; align-items: center; gap: 3px; min-width: 0; height: 100%; padding-right: 6px; cursor: pointer; }
+#pins-toggle { display: grid; place-items: center; flex: none; color: var(--fg-3); opacity: 0; transition: opacity 0.15s, transform 0.2s; }
+#pins-toggle-area:hover #pins-toggle, body.pins-collapsed #pins-toggle { opacity: 1; }
+#pins-toggle-area:hover #space-name { color: var(--fg); }
+body.pins-collapsed #pins-toggle { transform: rotate(-90deg); }
+#pins-count { flex: none; color: var(--fg-3); font-weight: 500; }
+body:not(.drag-on) #pins.pins-collapsed > :not(.row.active) { display: none; }
+body:not(.drag-on) #pins.pins-collapsed > .row.active { --depth: 0 !important; }
+.space-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 28px;
+  /* 和列表里的行对齐:左边 8(同 #scroll)加 9(同 .row 的左内边距),圆点放在 18 宽的图标那一列正中,字和行里的字从同一条线开始 */
+  margin: 10px 8px 4px;
+  padding: 0 4px 0 9px;
+  color: var(--fg-2);
+  /* 空间名:13 点半粗,不加字距 */
+  font-size: 13px;
+  font-weight: 600;
+}
+/* 有 emoji 的空间:名字前面是 emoji,不画圆点 */
+.space-head:not([data-emoji=""])[data-emoji]::before { content: attr(data-emoji); display: grid; place-items: center; width: 18px; height: 18px; margin: 0; border-radius: 0; background: none; box-shadow: none; font-size: 15px; line-height: 1; }
+.space-head::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.space-head span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-head .ghost { margin-left: auto; }
+.space-head .ghost + .ghost { margin-left: 0; }
+body.searching #search-toggle { color: var(--accent-ink); }
+/* 放大镜不常用,和右下角的设置按钮一样平时藏起来:鼠标移到顶部(或用键盘选中、搜索框展开着)时才渐显 */
+#search-toggle { opacity: 0; transition: background 0.15s, color 0.15s, opacity 0.2s; }
+body:has(#favs:hover, .space-head:hover) #search-toggle, #search-toggle:focus-visible, body.searching #search-toggle { opacity: 1; }
+.badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--fill-hover);
+  color: var(--fg-2);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.badge[hidden] { display: none; }
+/* 固定区和今天的标签页之间的分隔线:上一行的底到下一行的顶一共 22。
+   上面留 8:文件夹展开时这一块会从原来的位置滑下去,新长出来的行同时在最后的位置上长高,留出来的空正好不让两者叠住 */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 14px;
+  margin: 8px 0 0;
+  /* 线两头各离侧边栏边上 18、19(两边对称) */
+  padding: 0 11px 0 10px;
+}
+/* 线和「清理」画得比这一块的正中高 5:离上一行近、离 New Tab 远(上面那 8 是给展开动画留的,不能挪) */
+#scroll > .divider > span, #clear { position: relative; top: -5px; }
+/* 历史记录的标题也用 .divider:保持原来的高度和上下空白 */
+#history .divider { height: 24px; margin: 6px 0 4px; padding-right: 0; }
+/* 「↓ 清理」和空间名后面的「…」平时不显示,鼠标在侧边栏里(或用键盘选中)时才出来,和 Arc 一样 */
+/* 鼠标不在侧边栏里时「清理」不占地方,线是满宽的;鼠标进来才出现、线跟着缩短(Arc 是这样) */
+#clear { display: flex; align-items: center; gap: 3px; }
+/* 用键盘操作时(侧边栏里有键盘焦点框)也显示,Tab 键能选到它;只用鼠标点过的不算(焦点留在按钮上也照样藏起来) */
+body:not(:hover):not(:has(:focus-visible)) #clear { display: none; }
+#space-menu { opacity: 0; transition: background 0.15s, color 0.15s, opacity 0.2s; }
+body:has(#favs:hover, .space-head:hover) #space-menu, #space-menu:focus-visible { opacity: 1; }
+.divider > span { flex: 1; height: 1px; background: var(--line); }
+.ghost {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 7px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s;
+}
+.ghost:hover { background: var(--fill-hover); color: var(--fg); }
+/* 最上面那条细栏和“一直开着”按钮(只在嵌进网页里时显示):细栏 26 高,往上收 6,顶上只留 6;按钮 24×24、图标 16,
+   和空间名那一行的 ghost 按钮一个样子。按下时:浅色底、图标深一点,左边那一竖条实心 */
+/* 下边距 7:按钮(24 高,在细栏里上下各空 1)底边到第一排收藏正好空 8,和收藏块之间、收藏到空间名那一行的间距一样 */
+#topbar { display: flex; align-items: center; height: 26px; margin: -6px 0 7px; }
+#topbar[hidden] { display: none; }
+#keep-open { width: 24px; min-width: 24px; height: 24px; padding: 0; }
+#keep-open .bar { fill: none; }
+/* 按下:一圈 1.5 的内环(同搜索框聚焦的写法,不靠颜色也分得出,灰色空间也一样)、图标用主题色,底色比悬停的灰底重;按下再悬停再深一档 */
+#keep-open[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--fill-hover)); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+#keep-open[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 34%, var(--fill-hover)); color: var(--accent-ink); }
+#keep-open[aria-pressed="true"] .bar { fill: currentColor; }
+
+/* 行 */
+.list { display: flex; flex-direction: column; gap: var(--row-gap); min-height: 8px; border-radius: 11px; }
+/* 滚动区里的各段都不许被压扁:内容多了就滚动,而不是互相重叠 */
+#scroll > * { flex-shrink: 0; }
+#tabs { flex: 1 0 auto; min-height: 56px; }
+/* 搜索时的历史记录(见 history.js):接在标签页后面,这时标签页列表不再撑满,免得把它挤到最底下 */
+#tabs:has(+ #history:not([hidden])) { flex-grow: 0; min-height: 0; }
+#history .divider b { color: var(--fg-3); font-size: 11px; font-weight: 600; }
+.row.hist .title { color: var(--fg-2); }
+.row.hist:hover .ago { display: none; }
+.row.hist .ago { flex: none; color: var(--fg-3); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.row {
+  display: flex;
+  align-items: center;
+  /* 图标 18、从离侧边栏左边 17 开始,字从 44 开始 */
+  gap: 9px;
+  width: 100%;
+  height: 36px;
+  flex: none;
+  padding: 0 7px 0 9px;
+  border-radius: 11px;
+  /* 标题:14 点常规字重 */
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.row:hover { background: var(--fill); }
+.row:active { background: var(--fill-hover); }
+/* 当前标签页:半透明的白底(透出底色),下面一道很淡的阴影 */
+.row.active { background: var(--row-active); box-shadow: var(--row-active-shadow); }
+/* 多选(Cmd/Ctrl+点击)选中的标签页:半透明的卡片,加一圈主题色细边 */
+.row.selected { background: color-mix(in srgb, var(--row-active) 60%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 50%, transparent); }
+.row.selected:hover { background: color-mix(in srgb, var(--row-active) 80%, transparent); }
+/* 当前标签页在多选里:保留白底和阴影,再加上同样的细边 */
+.row.active.selected { background: var(--row-active); box-shadow: var(--row-active-shadow), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 50%, transparent); }
+/* 多选拖动时的影子:「N 个标签页」,只在拖拽开始的一瞬间放在页面外截图 */
+.drag-ghost { position: fixed; top: -100px; left: 0; padding: 4px 10px; border-radius: 8px; background: var(--accent-fill); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.row .icon { width: 18px; height: 18px; flex: none; border-radius: 4px; }
+.row .title {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  /* 标题过长时渐隐,而不是省略号 */
+  mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
+}
+/* 子标签:按层级缩进 */
+#tabs .row { margin-left: calc(var(--depth, 0) * var(--indent)); width: calc(100% - var(--depth, 0) * var(--indent)); }
+/* 标签页多了以后,滚出屏幕的行不排版、不绘制(行高固定 36px,量位置不受影响):重画和切空间时少做很多事 */
+#tabs > .row { content-visibility: auto; contain-intrinsic-size: auto 36px; }
+/* 拖拽时插入线画在行的外面一点,content-visibility 会把它裁掉:拖拽期间关掉 */
+body.drag-active #tabs > .row { content-visibility: visible; }
+
+/* 别名:标题左侧的小标签 */
+.row .alias {
+  flex: none;
+  max-width: 45%;
+  margin-right: -3px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: color-mix(in oklch, var(--accent) 62%, var(--fg));
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 休眠了的标签页变淡:只在今天的标签页里。固定项不管开没开、休没休眠都是一个样子(Arc 里看不出来),
+   不然同一个列表里没打开过的不灰、打开过又休眠了的反而灰 */
+#tabs .row.discarded .title { color: var(--fg-2); }
+#tabs .row.discarded .icon { opacity: 0.6; filter: saturate(0.6); }
+/* 休眠动效(见 render.js 的 markSlept):整行从点下去时的底色和阴影慢慢退到它平常的样子,
+   图标先缩一下再变淡,标题从正常颜色渐渐变暗,图标旁飘起一个「z」 */
+.row.just-slept, .tile.just-slept { animation: doze-row 0.5s ease-out var(--sleep-delay, 0s) backwards; }
+@keyframes doze-row { from { background-color: var(--sleep-bg); box-shadow: var(--sleep-shadow); } }
+.just-slept .icon { animation: doze-icon 0.6s ease-out var(--sleep-delay, 0s) both; }
+.just-slept .title { animation: doze-title 0.6s ease-out var(--sleep-delay, 0s) both; }
+.row.just-slept::after, .tile.just-slept::after {
+  content: "z";
+  position: absolute;
+  left: 24px;
+  top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  font-style: italic;
+  color: var(--accent-ink);
+  pointer-events: none;
+  animation: doze-z 0.9s ease-out var(--sleep-delay, 0s) both;
+}
+.tile.just-slept::after { left: calc(50% + 6px); top: 1px; }
+@keyframes doze-icon {
+  from { opacity: 1; filter: none; transform: scale(1); }
+  30% { transform: scale(0.82); }
+  to { transform: scale(1); }
+}
+@keyframes doze-title { from { color: var(--fg); } }
+@keyframes doze-z {
+  from { opacity: 0; transform: translate(0, 6px) scale(0.6); }
+  30% { opacity: 1; }
+  to { opacity: 0; transform: translate(7px, -9px) scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row.just-slept, .tile.just-slept, .just-slept .icon, .just-slept .title { animation: none; }
+  .row.just-slept::after, .tile.just-slept::after { display: none; }
+}
+/* 没打开的固定项和打开的一样颜色、图标不变淡:Arc 里看不出开没开(以前这里会变淡) */
+#pins .row.discarded .alias { opacity: 0.65; }
+/* 休眠了的收藏:图标和标签页列表里一样变淡 */
+.tile.discarded .icon { opacity: 0.6; filter: saturate(0.6); }
+/* 固定标签里的文件夹 */
+/* 文件夹里的项:整行一起缩进(而不是只缩进内容),选中和悬停的底色也从缩进处开始;子标签也一样 */
+#pins .row { margin-left: calc(var(--depth, 0) * var(--indent)); width: calc(100% - var(--depth, 0) * var(--indent)); }
+/* 文件夹:图标用主题色,名字 14 点半粗 */
+/* 文件夹图标比网站图标宽一点(20×16),往左伸 1,中心还在图标那一列上 */
+#pins .row.folder .i { flex: none; display: grid; place-items: center; width: 20px; height: 18px; margin: 0 -1px; color: var(--accent-ink); }
+#pins .row.folder .fold-back { fill: color-mix(in srgb, currentColor 42%, transparent); }
+#pins .row.folder .fold-front { fill: var(--folder-front); }
+#pins .row.folder .title { color: var(--fg); font-weight: 600; }
+#pins .row.folder .private { display: grid; color: var(--fg-3); }
+/* 文件夹里有几项:Arc 不显示,这里也不显示 */
+#pins .row.folder .count { display: none; }
+#pins .folder-empty { padding: 3px 10px 7px 36px; color: var(--fg-3); font-size: 12px; font-weight: 400; }
+
+/* 固定标签点进了别的页面(和 Arc 一样):网站图标后面一条淡色斜杠,再是当前网页的标题(见 render.js 的 awayLabel)。
+   网站图标是个按钮,点了回到固定地址:鼠标移上去有底色(和行上按钮的悬停底色一样);按钮比图标大一圈、四边用负外边距收回去,
+   图标和标题的位置和平时一样不动 */
+/* 22×22、四边负外边距 2:图标(18)居中、位置不动,和行上按钮的悬停底色一样大;24×24、负 3 的话底色正好贴着左边的足迹竖条(left 3、宽 3),连成一块 */
+#pins .row.away .back-icon { flex: none; position: relative; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; margin: -2px; border-radius: 7px; transition: background 0.12s; }
+#pins .row.away .back-icon:hover { background: var(--fill-hover); }
+#pins .row.away .slash { flex: none; margin-right: -4px; color: var(--fg-3); }
+.row.loading .icon { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; transform: scale(0.85); } }
+
+/* New Tab 不在列表里:下面补上和列表一样的行距(到第一个标签页也是 41 一行) */
+.row.new { color: var(--fg-3); margin-bottom: var(--row-gap); }
+.row.new:hover { color: var(--fg-2); }
+.row.new .i { display: grid; place-items: center; width: 18px; height: 18px; }
+
+.row .btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  color: var(--fg-3);
+  transition: background 0.12s, color 0.12s;
+}
+.row .btn:hover { background: var(--fill-hover); color: var(--fg); }
+.row .btn + .btn { margin-left: -6px; }
+.row .x { display: none; }
+.row:hover .x { display: grid; }
+/* 鼠标移上去出现的按钮紧跟在标题后面时,和标题之间比行里别处的间隔(10px)紧一点,只留 6px */
+.row .title + .x { margin-left: -4px; }
+
+/* 拖拽时正在当落点的那一行(画插入线、小圆点,也用 ::before)暂时不画足迹,免得两个叠在一起,圆点被拉成足迹的形状 */
+/* 落叶(见 leaves.js):盖在行上的一块画布,不接鼠标;行上的按钮压在叶子上面,鼠标移上去时不被挡住 */
+.row > canvas.leaves { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; z-index: 1; }
+.row .btn { position: relative; z-index: 2; }
+
+/* 足迹:最近离开的几个标签页,左边一道主题色竖条(收藏在底部一道短横线)。每个各自倒计时 10 分钟,
+   从两头往中间缩短、同时变淡,最短缩成一个圆点、最淡 20%(fp-life,--fp-age 是负的「已经离开多久」,见 render.js 的 refreshTrail)。
+   改的是长度不是 scale,圆角不会被压扁,最后是个真正的圆点。
+   新出现的从中间长出来(fp-grow);到时间、切回去或被挤掉的从当前样子缩小淡出(fp-out,--fp-left 是那时还剩多少) */
+.row:is(.fp, .fp-out), .tile:is(.fp, .fp-out) { position: relative; }
+.row:is(.fp, .fp-out):not(.drop-before, .drop-after)::before, .tile:is(.fp, .fp-out):not(.drop-before, .drop-after)::before {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: var(--accent);
+  pointer-events: none;
+}
+/* 竖条:行高 36px,上下各留 7px(长 22px)到上下各留 16.5px(长 3px,和宽一样,是个圆点) */
+.row:is(.fp, .fp-out):not(.drop-before, .drop-after)::before { left: 3px; width: 3px; top: calc(16.5px - 9.5px * var(--fp-left, 1)); bottom: calc(16.5px - 9.5px * var(--fp-left, 1)); }
+/* 短横线:宽 16px 到 3px,始终居中 */
+.tile:is(.fp, .fp-out):not(.drop-before, .drop-after)::before { bottom: 3px; height: 3px; width: calc(3px + 13px * var(--fp-left, 1)); left: calc(50% - 1.5px - 6.5px * var(--fp-left, 1)); }
+.row.fp:not(.drop-before, .drop-after)::before { animation: fp-life-y 600s linear var(--fp-age, 0s) both; }
+.tile.fp:not(.drop-before, .drop-after)::before { animation: fp-life-x 600s linear var(--fp-age, 0s) both; }
+/* 长出来用 transform,和缩短改的长度是不同的属性,可以叠在一起 */
+.row.fp-grow:not(.drop-before, .drop-after)::before { animation: fp-life-y 600s linear var(--fp-age, 0s) both, fp-grow-y 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) var(--fp-delay, 0s) both; }
+.tile.fp-grow:not(.drop-before, .drop-after)::before { animation: fp-life-x 600s linear var(--fp-age, 0s) both, fp-grow-x 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) var(--fp-delay, 0s) both; }
+.row.fp-out:not(.drop-before, .drop-after)::before, .tile.fp-out:not(.drop-before, .drop-after)::before { animation: fp-out 0.3s ease-in var(--fp-delay, 0s) both; }
+@keyframes fp-life-y {
+  from { opacity: 0.75; top: 7px; bottom: 7px; }
+  to { opacity: 0.2; top: 16.5px; bottom: 16.5px; }
+}
+@keyframes fp-life-x {
+  from { opacity: 0.75; width: 16px; left: calc(50% - 8px); }
+  to { opacity: 0.2; width: 3px; left: calc(50% - 1.5px); }
+}
+@keyframes fp-grow-y { from { transform: scaleY(0.1); } }
+@keyframes fp-grow-x { from { transform: scaleX(0.1); } }
+@keyframes fp-out {
+  from { opacity: calc(0.2 + 0.55 * var(--fp-left)); }
+  to { opacity: 0; transform: scale(0.3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row.fp-grow:not(.drop-before, .drop-after)::before { animation: fp-life-y 600s linear var(--fp-age, 0s) both; }
+  .tile.fp-grow:not(.drop-before, .drop-after)::before { animation: fp-life-x 600s linear var(--fp-age, 0s) both; }
+  .row.fp-out:not(.drop-before, .drop-after)::before, .tile.fp-out:not(.drop-before, .drop-after)::before { animation: none; opacity: 0; }
+}
+
+/* 拖拽(见 src/drag.js):按住拖动时,这一项被「拿起来」跟着指针走(.lift),原来的位置留一个看不见的占位(.placeholder),
+   占位随落点移动,其他项用弹簧让开。多选时一起拖的其他项变淡;带着走的子标签、文件夹里的项先收起来(.carried) */
+.dragging { opacity: 0.3; }
+.placeholder { visibility: hidden; }
+.carried { display: none !important; }
+.zone:has(> .placeholder) > .hint { display: none; }
+.folder-empty:has(+ .placeholder) { display: none; }
+.lift {
+  position: fixed;
+  z-index: 20;
+  margin: 0 !important;
+  pointer-events: none;
+  /* 卡片色本身是半透明的(暗色下只有 17%),垫一层侧边栏底色变成不透明,不然底下那一行的字会透上来 */
+  background: linear-gradient(var(--card), var(--card)), var(--bg1) !important;
+  /* 阴影比「当前标签页」的白卡片深得多、散得开,一眼看出是拿起来的 */
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.12) !important;
+  transform-origin: var(--grab-x, 50%) var(--grab-y, 50%);
+  transition: none !important;
+  will-change: transform;
+}
+@media (prefers-color-scheme: dark) {
+  .lift { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 14px 32px rgba(0, 0, 0, 0.6) !important; }
+}
+.lift .btn, .lift .tile-close { display: none !important; }
+/* 多选拖动:拿起来的那一项右上角标着一共几个 */
+.lift[data-count]::after {
+  content: attr(data-count);
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+/* 拖拽中不显示悬停底色:列表在让位,底色会跟着指针乱闪 */
+body.drag-active .row:hover:not(.active), body.drag-active .tile:hover:not(.active) { background: none; }
+body.drag-active .tile:hover:not(.active) { background: var(--fill); }
+body.drag-active, body.drag-active * { cursor: grabbing !important; }
+/* 插入线:圆头细线,起点是一个空心小圆点。从内容的起点画起,
+   文件夹里的项、子标签会跟着缩进,一眼看出会落在哪一级 */
+.list :is(.row, .folder-empty) { position: relative; }
+.list :is(.drop-before, .drop-after) { --drop-x: 8px; }
+/* 行本身已经整行缩进,插入线从行内的固定位置画起;放到列表末尾时落点是顶层,线再退回顶层 */
+.list .drop-after.drop-top { --drop-x: calc(8px - var(--depth, 0) * var(--indent)); }
+.list :is(.drop-before, .drop-after)::before,
+.list :is(.drop-before, .drop-after)::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+/* 线:从圆点右边开始,往右逐渐变淡 */
+.list :is(.drop-before, .drop-after)::after {
+  left: calc(var(--drop-x) + 6px);
+  right: 10px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) 70%, color-mix(in srgb, var(--accent) 30%, transparent));
+}
+/* 圆点 */
+.list :is(.drop-before, .drop-after)::before {
+  left: var(--drop-x);
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg2);
+}
+/* 插入位置的线(2 高)和圆点(8 大)落在两行中间那道空的正中 */
+.list .drop-before::after { top: calc(-1px - var(--row-gap) / 2); }
+.list .drop-before::before { top: calc(-4px - var(--row-gap) / 2); }
+.list .drop-after::after { bottom: calc(-1px - var(--row-gap) / 2); }
+.list .drop-after::before { bottom: calc(-4px - var(--row-gap) / 2); }
+/* 收藏夹网格:两个磁贴之间画一根竖的插入线(上端一个空心小圆点,和列表的插入线一个样子),
+   两边的磁贴各往外让开一点,像在给它腾位置;放到最后时画在最后一个磁贴右边 */
+.grid .tile.drop-before { transform: translateX(3px); }
+.grid .tile:has(+ .drop-before), .grid .tile.drop-after { transform: translateX(-3px); }
+.grid :is(.drop-before, .drop-after)::before,
+.grid :is(.drop-before, .drop-after)::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.grid :is(.drop-before, .drop-after)::after {
+  top: 9px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent) 70%, color-mix(in srgb, var(--accent) 30%, transparent));
+}
+.grid :is(.drop-before, .drop-after)::before {
+  top: 1px;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg2);
+}
+.grid .drop-before::after { left: -7.5px; }
+.grid .drop-before::before { left: -10.5px; }
+.grid .drop-after::after { right: -7.5px; }
+.grid .drop-after::before { right: -10.5px; }
+.list .drop-into, .list .drop-into.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.zone.drop-end { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.zone.drop-end .hint { border-color: var(--accent-ink); color: var(--accent-ink); }
+
+/* 空间切换 */
+#spaces {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 12px 10px;
+}
+.space-dot {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--fg-3);
+  transition: background 0.15s, color 0.15s;
+}
+.space-dot:hover, .space-dot.drop-on { background: var(--fill); color: var(--fg-2); }
+/* 当前空间:实心圆点加一圈细环(环见下面的 .space-mark),不再叠加悬停底色 */
+.space-dot.on:hover { background: none; }
+/* --em 是圆点「被选中」的程度:0 = 淡、原大,1 = 实心、放大 1.2 倍。当前空间是 1;切空间途中两头的圆点由 motion.js 逐帧设成
+   和标记同一个进度(加上 .em),这时不另外过渡 */
+.space-dot.on { --em: 1; }
+.space-dot i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: calc(0.45 + 0.55 * var(--em, 0));
+  transform: scale(calc(1 + 0.2 * var(--em, 0)));
+  transition: transform 0.18s ease, opacity 0.18s, box-shadow 0.18s;
+}
+.space-dot.em i { transition: none; }
+.space-dot:hover i { opacity: 1; transform: scale(1.15); }
+.space-dot.on:hover i, .space-dot.drop-on i {
+  opacity: 1;
+  transform: scale(1.2);
+}
+/* 拖着标签页经过的圆点:在圆点上画一圈环。当前空间的环不画在这里,见下面的 .space-mark */
+.space-dot.drop-on i { box-shadow: 0 0 0 2px var(--bg2), 0 0 0 3.5px currentColor; }
+/* 当前空间的标记(motion.js 画):单独一个元素,切空间时跟着滑动的进度从旧空间移到新空间。
+   --c 是空间颜色,--mf 从 0 到 1:0 = 圆点空间的细环(环宽 1.8、用空间颜色本身),1 = emoji 空间的浅底加细环(环宽 1.5、用压暗的颜色) */
+.space-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  --c-ink: oklch(from var(--c, var(--accent)) min(l, 0.55) c h);
+  background: color-mix(in srgb, var(--c, var(--accent)) calc(var(--mf, 0) * 22%), transparent);
+  box-shadow: inset 0 0 0 calc(1.8px - var(--mf, 0) * 0.3px) color-mix(in oklch, var(--c-ink) calc(var(--mf, 0) * 100%), var(--c, var(--accent)));
+}
+@media (prefers-color-scheme: dark) { .space-mark { --c-ink: oklch(from var(--c, var(--accent)) max(l, 0.72) c h); } }
+/* 悬停时在上方显示空间名,比浏览器自带的提示出得快 */
+.space-dot::after {
+  content: attr(data-name);
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--pop);
+  box-shadow: var(--pop-shadow);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 3px);
+  pointer-events: none;
+  transition: opacity 0.12s, transform 0.12s;
+}
+.space-dot:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 0.2s; }
+/* 最近关闭:底部这一行的最左边;提示文字靠左对齐,免得超出侧边栏 */
+#spaces { position: relative; }
+/* 两头给「最近关闭」和设置按钮留出位置;空间多了圆点自动变窄(最窄 18px),不压到两头的按钮 */
+/* 高度固定:空间多了圆点变窄变矮,这一行不跟着变矮,两头的按钮(固定在上边 6px)和圆点仍在一条水平线上 */
+#spaces { min-height: 44px; padding: 6px 44px 10px; }
+#spaces > .space-dot:not(.recent, .settings) { flex: 0 1 28px; width: auto; min-width: 18px; height: auto; aspect-ratio: 1; }
+/* 从 Arc 导入的空间带 emoji 图标:圆点换成 emoji,没选中时稍淡(不去色,免得看着像不能点);选中的垫一层底色 */
+.space-dot i.emoji { width: auto; height: auto; border-radius: 0; background: none; font-size: 14px; font-style: normal; line-height: 1; opacity: calc(0.75 + 0.25 * var(--em, 0)); transform: none; }
+.space-dot:hover i.emoji { opacity: 1; transform: scale(1.1); }
+.space-dot.on:hover i.emoji, .space-dot.drop-on i.emoji { opacity: 1; transform: none; box-shadow: none; }
+.space-dot { --c-ink: oklch(from var(--c, var(--accent)) min(l, 0.55) c h); }
+@media (prefers-color-scheme: dark) { .space-dot { --c-ink: oklch(from var(--c, var(--accent)) max(l, 0.72) c h); } }
+#spaces .space-dot.recent { position: absolute; left: 10px; top: 6px; }
+#spaces .space-dot.recent svg, #spaces .space-dot.settings svg { width: 18px; height: 18px; stroke-width: 1.5; }
+/* 右下角的设置按钮,和左下角的「最近关闭」对称;提示文字靠右 */
+#spaces .space-dot.settings { position: absolute; right: 10px; top: 6px; }
+/* 不常用,平时藏起来:鼠标移到底部这一行(或用键盘选中、设置菜单开着)时才渐显 */
+#spaces .space-dot.settings { opacity: 0; transition: background 0.15s, color 0.15s, opacity 0.2s; }
+#spaces:hover .space-dot.settings,
+#spaces .space-dot.settings:focus-visible,
+body:has(#menu[data-from='settings']:not([hidden])) #spaces .space-dot.settings { opacity: 1; }
+#spaces .space-dot.settings::after { left: auto; right: 0; transform: translate(0, 3px); }
+#spaces .space-dot.settings:hover::after { transform: translate(0, 0); }
+#spaces .space-dot.recent::after { left: 0; transform: translate(0, 3px); }
+#spaces .space-dot.recent:hover::after { transform: translate(0, 0); }
+
+/* 提示条 */
+#toast {
+  position: fixed;
+  z-index: 9;
+  left: 12px;
+  right: 12px;
+  bottom: 50px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: var(--pop);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--pop-shadow);
+  font-weight: 400;
+  animation: pop 0.14s ease-out;
+}
+#toast[hidden] { display: none; }
+#toast span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 必须整句看全的提示(toast 的 wrap 选项):允许换行 */
+#toast.wrap span { white-space: normal; text-wrap: pretty; }
+#toast button {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+#toast button:hover { background: var(--fill-hover); }
+/* 轻提示(日常可撤销的操作,见 ui.js 的 pushUndo):小字,宽度跟着字、在底部居中,「撤销」只是一段强调色的字 */
+#toast.light {
+  width: fit-content;
+  margin: 0 auto;
+  min-height: 0;
+  gap: 2px;
+  padding: 3px 3px 3px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+#toast.light button { height: 22px; padding: 0 7px; border-radius: 7px; font-weight: 600; }
+/* 没有「撤销」的轻提示(“已撤销”这类):右边留白和左边一样;圆角和空间圆点的提示一样 */
+#toast.light:not(:has(button)) { padding-right: 11px; border-radius: 7px; }
+
+/* 右键菜单 */
+#menu {
+  position: fixed;
+  z-index: 10;
+  /* 悬浮条只有 165 宽:菜单最窄 180 会超出去被切掉,所以最窄、最宽都不超过侧边栏宽减 8(左右各留 4) */
+  min-width: min(180px, calc(100vw - 8px));
+  max-width: min(280px, calc(100vw - 8px));
+  /* 侧边栏太矮放不下整个菜单时,菜单内部滚动 */
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--pop);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: var(--pop-shadow);
+  animation: pop 0.12s ease-out;
+}
+@keyframes pop { from { opacity: 0; transform: scale(0.96); } }
+#menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  text-align: left;
+  font-weight: 400;
+}
+#menu button > .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#menu button > .note { flex: none; color: var(--fg-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+#menu button:hover > .note { color: inherit; opacity: 0.8; }
+#menu button img.i { border-radius: 3px; }
+#menu button .i { flex: none; width: 16px; height: 16px; color: var(--fg-2); }
+#menu button:hover { background: var(--accent-fill); color: #fff; }
+#menu button:hover .i { color: inherit; }
+#menu button.danger .i { color: inherit; }
+#menu .menu-head { padding: 6px 10px 3px 33px; color: var(--fg-3); font-size: 11.5px; font-weight: 600; }
+#menu button.danger { color: #e5484d; }
+/* 暂时不能用的项:置灰,悬停也不高亮 */
+#menu button.disabled, #menu button.disabled:hover { background: none; color: var(--fg-3); cursor: default; }
+#menu button.disabled .i, #menu button.disabled:hover .i { color: var(--fg-3); opacity: 0.7; }
+/* 跳到别处的入口(比如完整历史记录):文字加粗、图标用正文颜色,和上面的列表项区分开 */
+#menu button.link { font-weight: 600; }
+#menu button.link .i { color: var(--fg); }
+#menu button.link:hover .i { color: inherit; }
+#menu button.danger:hover { background: #e5484d; color: #fff; }
+/* 久未查看的标签页自动关闭(见 menus.js 的 archivePicker):名字一行放不下选项(中文名 12 个字约 156px,
+   165 宽的悬浮条里菜单最宽 157,名字那一列只剩约 104),所以名字在上、选项在下;名字太长就换行,不截断。
+   图标在左边一列,和菜单项的图标对齐;选项和名字左边对齐 */
+#menu .archive-pick { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; column-gap: 9px; padding: 6px 10px 3px 8px; }
+#menu .archive-pick > .i { grid-row: 1; width: 16px; height: 16px; margin-top: 1px; color: var(--fg-2); }
+#menu .archive-pick > .label { grid-row: 1; grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+#menu .archive-pick > .opts { grid-row: 2; grid-column: 2; justify-self: start; flex-wrap: wrap; min-height: 28px; margin-left: -3px; }
+/* ⊘ 外面那一层图标:和以前一样用次要文字的颜色 */
+#menu .archive-pick .opts .i { color: var(--fg-2); }
+/* 名字能换行以后,菜单宽度会跟着弹出的位置变(先按点击处摆一次、再挪到按钮上方右对齐):设置菜单固定按内容宽度,
+   宽度受上面 max-width 限制(165 宽的悬浮条里是 157),放不下时名字换成两行 */
+#menu[data-from='settings'] { width: max-content; }
+/* 选项:一排小字,选中的用主题色;最左边的 ⊘ 是不关 */
+#menu .leaf-pick .opts { display: flex; align-items: center; gap: 1px; }
+#menu .leaf-pick .opts i { display: grid; place-items: center; height: 22px; padding: 0 5px; font-variant-numeric: tabular-nums; border-radius: 6px; font-style: normal; font-size: 11px; color: var(--fg); white-space: nowrap; cursor: pointer; transition: background 0.12s, color 0.12s; }
+#menu .leaf-pick .opts i:hover { background: var(--fill-hover); color: var(--fg); }
+#menu .leaf-pick .opts i.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); font-weight: 600; }
+#menu .leaf-pick .opts i.off { width: 18px; padding: 0; margin-right: 3px; opacity: 0.8; }
+#menu .leaf-pick .opts i.off.on, #menu .leaf-pick .opts i.off:hover { opacity: 1; background: none; color: var(--fg); }
+#menu .leaf-pick .opts i.off svg { width: 12px; height: 12px; }
+#menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 8px; }
+
+/* 对话框 */
+dialog {
+  width: min(300px, calc(100vw - 24px));
+  padding: 18px;
+  border: 0;
+  border-radius: 16px;
+  /* 不透明:--pop 是半透明的(亮 88%、暗 90%),以前靠背后模糊盖住列表;去掉模糊以后背后的行字会透出来,输入框里空着时尤其像写了字。
+     把 --pop 叠在侧边栏底色 --bg2 上,颜色和原来差不多,但完全不透 */
+  background: linear-gradient(var(--pop), var(--pop)), var(--bg2);
+  /* 不加 backdrop-filter:防点击劫持的可见性追踪会把带滤镜的对话框一直算成看不见,里面就点不动(见 src/inpage.js 的 watchVisibility) */
+  color: var(--fg);
+  box-shadow: var(--pop-shadow);
+}
+dialog[open] { animation: pop 0.14s ease-out; }
+dialog::backdrop { background: rgba(0, 0, 0, 0.28); }
+dialog h3 { margin: 0 0 14px; font-size: 14px; font-weight: 600; line-height: 1.5; }
+dialog label { display: block; margin-bottom: 12px; color: var(--fg-2); font-size: 12px; }
+dialog input {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-top: 5px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+dialog input:focus { box-shadow: 0 0 0 1.5px var(--accent-ink); }
+.swatches { display: flex; justify-content: space-between; margin: 2px 2px 18px; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; transition: transform 0.12s; }
+.swatch:hover { transform: scale(1.12); }
+.swatch.on { box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px currentColor; }
+/* 从 Arc 导入时对话框里的统计表和对照表(见 src/arcimport.js);空间多时表格区域自己滚动 */
+.arc-table { max-height: min(70vh, 600px); margin: -4px 0 14px; overflow-y: auto; font-size: 12px; }
+/* 说明文字的末行不只剩一两个词(对话框在 324 宽以上的侧边栏里固定 300 宽,最常见的就是这个宽度) */
+.arc-table p { margin: 0 0 8px; color: color-mix(in srgb, var(--fg) 75%, transparent); line-height: 1.5; text-wrap: pretty; }
+/* 说明里写的是哪些没导入、做了什么替换,要看得清:用比次要文字更深一级的颜色 */
+.arc-table p.note { margin: 8px 0 0; color: color-mix(in srgb, var(--fg) 75%, transparent); }
+.arc-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.arc-table th { padding: 4px 6px; color: var(--fg-2); font-weight: 600; text-align: right; }
+.arc-table.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+.arc-table p.sum { color: var(--fg); font-weight: 600; }
+.arc-table .diff { color: #d9534f; font-weight: 600; }
+.arc-table th:first-child, .arc-table td:first-child { text-align: left; }
+.arc-table td { padding: 4px 6px; border-top: 1px solid var(--line); text-align: right; }
+.arc-table td:first-child { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arc-table tr.bad td { color: #d9534f; font-weight: 600; }
+/* 选文件之前的说明:Arc 的文件在哪、怎么在选文件窗口里找到它(见 src/arcimport.js 的 openArcImport) */
+.arc-guide { margin: -4px 0 16px; font-size: 12px; line-height: 1.5; }
+.arc-guide p { margin: 0; color: color-mix(in srgb, var(--fg) 75%, transparent); text-wrap: pretty; }
+.arc-guide .path { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 10px; padding: 7px 6px 7px 10px; border-radius: 9px; background: var(--fill); }
+.arc-guide code span { white-space: nowrap; }
+.arc-guide code { flex: 1; min-width: 0; padding-top: 2px; font: 500 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--fg); user-select: text; }
+.arc-guide .path button { flex: none; height: 22px; padding: 0 8px; border-radius: 6px; color: var(--accent-ink); font-size: 12px; font-weight: 600; }
+.arc-guide .path button:hover { background: var(--fill-hover); }
+.btns { display: flex; justify-content: flex-end; gap: 8px; }
+.btns button { height: 32px; padding: 0 16px; border-radius: 9px; background: var(--fill); font-weight: 600; }
+.btns button:hover { background: var(--fill-hover); }
+.btns .primary { background: var(--accent-fill); color: #fff; }
+.btns .primary:hover { background: color-mix(in srgb, var(--accent-fill) 88%, #000); }
+
+/* 窄侧边栏(悬浮条 165 宽):字号、行高、收藏格高度都不变,只把放不下的地方收一收。
+   侧边栏页面直接开成更宽的窗口时(自动测试里)不受影响 */
+@media (max-width: 240px) {
+  /* 空间名那一行:内容只剩 136 宽。空间名后面只有一个「…」,鼠标在顶部(或键盘选中)时才出来;
+     放大镜不显示(搜索用 / 、⌘F,或「…」菜单里的「搜索」)。「…」叠在这一行右边,平时空间名能用满整行;
+     「…」出来时名字让出右边 26 再截断(以前放大镜和「…」一起出来让出 52,“Personal”只剩“Pers...”) */
+  .space-head { position: relative; }
+  #search-toggle { display: none; }
+  .space-head .ghost { position: absolute; top: 3px; right: 4px; min-width: 22px; padding: 0 4px; }
+  body:has(#favs:hover, .space-head:hover) .space-head, .space-head:has(.ghost:focus-visible) { padding-right: 26px; }
+  /* 名字后面的小箭头:和 Arc 一样,空间名后面平时、悬停都只有「…」,小箭头只在固定标签折叠着时出来(表示折叠了,后面标着数字);
+     不显示时连同前面的间距都不占宽度。点空间名照旧折叠、展开。悬停时名字最多 81 宽(以前小箭头悬停也出来,只剩 66) */
+  #pins-toggle { display: none; }
+  body.pins-collapsed #pins-toggle { display: grid; }
+  /* 「不记录历史」只留眼睛图标(鼠标移上去有提示),不然这一块就占掉 85 宽 */
+  .space-head .badge { padding: 2px 4px; }
+  .space-head .badge > span { display: none; }
+  /* 底部切空间那一行:两头按钮各占到离边 38,中间圆点(连同「+」)只能用 39..126 这 87 宽。
+     圆点不设最窄:空间多了就一起变窄(10 个空间每个约 7),不再挤出这一段、压到两头的按钮下面(压住的点不到)。
+     safe center:万一还是放不下,从左边排起往右溢出,不往左边压到「最近关闭」上 */
+  #spaces { padding-left: 39px; padding-right: 39px; gap: 1px; justify-content: safe center; }
+  #spaces > .space-dot:not(.recent, .settings) { min-width: 0; container-type: inline-size; }
+  /* 圆点比按钮还宽时跟着按钮缩小,不和旁边的叠在一起;emoji 同理 */
+  /* 圆点比按钮窄 2,空间再多两个圆点之间也留缝,不挤成一串 */
+  #spaces > .space-dot:not(.recent, .settings) > i:not(.emoji) { width: min(8px, calc(100cqi - 2px)); height: auto; aspect-ratio: 1; }
+  /* 当前空间:外面那圈环最多比按钮大 1(motion.js),环宽 1.8;实心点放大 1.2 以后还要比环的内圈小、留一圈缝,不然环被实心点盖住、看不出来。
+     空间少、按钮宽时这里取到的还是 8,和原来一样 */
+  #spaces > .space-dot.on:not(.recent, .settings) > i:not(.emoji) { width: max(2px, min(8px, calc((100cqi - 5px) / 1.2))); }
+  #spaces > .space-dot:not(.recent, .settings) > i.emoji { font-size: min(14px, calc(100cqi - 2px)); }
+  /* 「+」(没有 data-space 的那个)不跟着缩:固定 14 宽(图标 14),多出来的宽度留给圆点 */
+  #spaces > .space-dot:not(.recent, .settings, [data-space]) { flex: none; width: 14px; min-width: 14px; }
+  /* 圆点上方的空间名提示:居中显示,最宽 84,放不下加省略号。最左边的圆点中心离边至少 42,所以提示两头都不会超出侧边栏被切掉 */
+  .space-dot::after { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+  /* 对话框:宽 149(左右各留 8),里面留白 14;8 个颜色一排放不下,换成两排;按钮放不下时换行 */
+  /* max-width: none:浏览器给 dialog 的默认最宽(100% - 2em - 6px = 127)比 149 窄,不去掉的话对话框只有 133 宽、里面只剩 105,
+     颜色排成 3 排、两个按钮上下叠着 */
+  dialog { width: calc(100vw - 16px); max-width: none; padding: 14px; }
+  .swatches { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  /* 按钮一排放不下时换行;每个按钮撑满它那一排,换行后是两条一样宽的按钮,不是右边参差地叠着 */
+  .btns { flex-wrap: wrap; }
+  .btns button { flex: 1 1 auto; padding: 0 10px; }
+  /* 提示条:文字一行只放得下五六个字,改成文字占满一行、可以换行,按钮放到下一行的右边 */
+  #toast { flex-wrap: wrap; row-gap: 0; padding: 8px 6px 6px 14px; }
+  /* balance:各行一样长,末行不会只剩两个字(pretty 在这么窄的宽度下管不住) */
+  #toast span { flex-basis: 100%; white-space: normal; text-wrap: balance; line-height: 1.45; padding-right: 8px; }
+  #toast button { margin-left: auto; }
+  /* 轻提示不换到两行布局:「撤销」在同一行的右边。字最多三行(两行会把“移到哪个空间”“加到了哪里”这类句尾切掉);
+     不用 balance:各行均分会让一行放的字变少,截断得更早。
+     中文只在空格处换行(keep-all):“已关闭 4 个标签页”换成“已关闭 4 / 个标签页”,不把“标签页”拆开;一个词一行都放不下时(很长的空间名)照样任意处断开 */
+  #toast.light { flex-wrap: nowrap; padding: 3px 3px 3px 10px; }
+  #toast.light span { flex-basis: auto; line-height: 1.4; padding-right: 0; text-wrap: wrap; word-break: keep-all; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  #toast.light button { margin-left: 0; }
+  #toast.light:not(:has(button)) { padding-right: 10px; }
+  /* 「从 Arc 搬过来？」提示:文字和「导入…」、× 挤在一行时文字只剩四五十宽,英文一个词一行。
+     改成文字占满一行宽、可以换行,「导入…」放到下一行的左边(和文字左边对齐),× 在同一行的右边 */
+  .notice .card { flex-wrap: wrap; row-gap: 0; padding: 8px 4px 4px 12px; }
+  .notice .card > span { flex-basis: 100%; text-wrap: pretty; line-height: 1.45; padding-right: 8px; }
+  .notice .card > .act { margin-left: -10px; }
+  .notice .card > .ghost { margin-left: auto; }
+  /* 菜单:菜单最宽 157,右边没有灰色小字的项名字放不下时换行(最多两行),不截断成「Import from Ar…」「Move to “Perso…”」;
+     跳到别处的入口(「打开完整历史记录 ⌘Y」)也换行;带时间的网页标题(最近关闭)照旧一行加省略号 */
+  #menu button:is(:not(:has(> .note)), .link) { height: auto; min-height: 30px; padding-top: 5px; padding-bottom: 5px; }
+  #menu button:is(:not(:has(> .note)), .link) > .label { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* 从 Arc 导入的统计表、对照表(src/arcreport.js):三四列在 121 宽里放不下,“文件夹”那一列被挤到右边看不见。
+     改成上下排:每个空间两行,上面一行是空间名(整行,长了换行),下面一行是固定项、文件夹的数目(对照表还有最后的 ✓/✗),
+     数目和表头的“固定项”“文件夹”上下对齐;表头也照这个排法。字一个不改,一项不丢 */
+  /* 对话框整个放得进那一条:表单竖排、限高,按钮那一行固定在底部;内容多时只有中间那块(导入的统计、表格、说明)在按钮上面滚,
+     按钮永远露在外面(以前整个对话框撑满默认最高、自己在滚,导入框的“好 / Import”被推到下面看不见) */
+  dialog { max-height: calc(100vh - 16px); }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog > form { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  dialog > form > * { flex: none; }
+  dialog > form > .arc-table { flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+  .arc-table table, .arc-table tbody { display: block; width: 100%; }
+  .arc-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; padding: 5px 2px; border-top: 1px solid var(--line); }
+  .arc-table tr:first-child { border-top: 0; padding-top: 0; }
+  .arc-table th, .arc-table td { padding: 0; border-top: 0; text-align: left; }
+  .arc-table th:first-child, .arc-table td:first-child { grid-column: 1 / -1; max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  .arc-table td:first-child { font-weight: 600; }
+  /* 最近关闭菜单:右边的时间(「刚刚」「3 小时前」)占掉 35–45 宽,网页标题只剩三四个字。窄侧边栏里不显示时间,标题占满一行;
+     「打开完整历史记录」右边的 ⌘Y、空间菜单里「搜索」右边的 / 是快捷键,照留 */
+  #menu button:not(.link, .key) > .note { display: none; }
+  /* 空间名那一行:「不记录历史」的眼睛和「…」同时在时名字太短,「…」出来时先把眼睛收起来(平时照样在) */
+  body:has(#favs:hover, .space-head:hover) .space-head .badge, .space-head:has(.ghost:focus-visible) .badge { display: none; }
+  /* 固定标签折叠着时名字后面的「· 3」(开着几个固定项):「…」出来时也先收起来,不然四个字的名字又被截断(同上面的眼睛) */
+  body:has(#favs:hover, .space-head:hover) #pins-count, .space-head:has(.ghost:focus-visible) #pins-count { display: none; }
+}
+
+/* 键盘选中框,参考 Switch:离项一点距离的蓝青色粗边框,颜色在亮蓝和青绿之间来回呼吸,外圈一层淡光。
+   移到新的项上时边框从稍大缩回来(弹一下);往走不过去的方向按,项本身朝那边晃一下再弹回 */
+@property --kb-c {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #0ab4ff;
+}
+.kb-focus { position: relative; z-index: 1; }
+.kb-focus::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 14px;
+  border: 3px solid var(--kb-c);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--kb-c) 55%, transparent);
+  pointer-events: none;
+  animation: kb-breathe 1.1s ease-in-out infinite alternate;
+}
+.kb-pop::after { animation: kb-pop 0.38s var(--kb-spring-pop), kb-breathe 1.1s ease-in-out infinite alternate; }
+@keyframes kb-breathe {
+  from { --kb-c: #0ab4ff; }
+  to { --kb-c: #1fe6d4; }
+}
+/* 弹出和晃动用弹簧曲线(按物理公式算好采样成 linear()),比手写关键帧更像真的回弹。
+   弹出:从 0 走到 1、略过头再回来,固有角频率 24 rad/s、阻尼比 0.5,0.38 秒。
+   晃动:被撞一下的衰减振荡,先朝按的方向冲出去(约 50 毫秒到最远)再来回几下归位,
+   固有角频率 26 rad/s、阻尼比 0.3,0.5 秒;峰值归一到 1,幅度由下面的关键帧决定 */
+:root {
+  --kb-spring-pop: linear(0, 0.042, 0.148, 0.294, 0.457, 0.621, 0.772, 0.901, 1.004, 1.08, 1.129, 1.156, 1.163, 1.155, 1.137, 1.113, 1.087, 1.06, 1.036, 1.015, 0.998, 0.986, 0.978, 0.974, 0.973, 0.975, 0.978, 0.982, 0.986, 0.99, 1);
+  --kb-spring-bump: linear(0, 0.432, 0.746, 0.934, 1, 0.958, 0.833, 0.651, 0.439, 0.223, 0.024, -0.142, -0.265, -0.341, -0.371, -0.361, -0.318, -0.252, -0.174, -0.094, -0.018, 0.045, 0.094, 0.124, 0.138, 0.136, 0.121, 0.098, 0.069, 0.039, 0.01, -0.014, -0.033, -0.045, -0.051, -0.051, -0.046, -0.038, -0.027, -0.016, 0);
+}
+@keyframes kb-pop {
+  from { transform: scale(1.08); opacity: 0.5; }
+  to { transform: scale(1); opacity: 1; }
+}
+.kb-bump-left, .kb-bump-right { animation: kb-bump-x 0.5s var(--kb-spring-bump); }
+.kb-bump-up, .kb-bump-down { animation: kb-bump-y 0.5s var(--kb-spring-bump); }
+.kb-bump-left, .kb-bump-up { --kb-d: -1; }
+.kb-bump-right, .kb-bump-down { --kb-d: 1; }
+@keyframes kb-bump-x {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(var(--kb-d) * 6px)); }
+}
+@keyframes kb-bump-y {
+  from { transform: translateY(0); }
+  to { transform: translateY(calc(var(--kb-d) * 5px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-focus::after, .kb-pop::after, .kb-bump-left, .kb-bump-right, .kb-bump-up, .kb-bump-down { animation: none; }
+}
+
+/* 列表过渡:新出现的行(新开的标签页、展开的文件夹里的项)从 0 高长出来、把下面的行推开,和收起(.leave)正好反过来;
+   收藏格里的磁贴淡入。见 render.js 的 settleList,时长是 motion.js 的 LIST_MS.enter(写进 --enter)。
+   磁贴用 scale 不用 transform:滑动时用的是 translate,两者叠加不打架 */
+.row.enter { overflow: hidden; animation: enter-row var(--enter, 0.33s) cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes enter-row { from { height: 0; opacity: 0; margin-bottom: calc(-1 * var(--row-gap)); } }
+.tile.enter { animation: enter var(--enter, 0.33s) cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes enter { from { opacity: 0; scale: 0.96; } }
+@media (prefers-reduced-motion: reduce) { .enter { animation: none !important; } }
+/* 换了区域的项(固定、取消固定、加进收藏)飞过去的路上浮在别的行上面:和拖拽时拿起来的一样不透明、带阴影,落下后恢复。
+   不要底色的过渡(.row 平时有 0.12 秒的底色过渡):不然一开始卡片还是透的,路过的那一行的字会透上来 */
+.flying {
+  position: relative;
+  z-index: 3;
+  transition: none !important;
+  background: linear-gradient(var(--card), var(--card)), var(--bg1) !important;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(0, 0, 0, 0.12) !important;
+}
+@media (prefers-color-scheme: dark) {
+  .flying { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 14px 32px rgba(0, 0, 0, 0.6) !important; }
+}
+/* 不见了的行(关掉的标签页、收起的文件夹里的项):原来那一行留在原处缩成 0 高再拿掉,下面的行跟着平滑上移。
+   列表行之间有间隙(.list 的 gap,--row-gap),收到最后用同样大小的负下边距一并收掉,拿掉时不会再跳一下 */
+.row.leave { overflow: hidden; pointer-events: none; animation: leave var(--leave, 0.3s) cubic-bezier(0.4, 0, 0.6, 1) forwards; }
+@keyframes leave { to { height: 0; opacity: 0; margin-bottom: calc(-1 * var(--row-gap)); } }

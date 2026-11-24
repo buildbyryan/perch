@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Perch</title>
+  <link rel="stylesheet" href="command.css">
+</head>
+<body>
+  <!-- 命令栏(见 src/command.js):一个居中的小窗口,由后台打开(src/cmdwindow.js) -->
+  <label class="bar">
+    <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+    <input id="q" type="text" data-i18n-placeholder="cmdPlaceholder" placeholder="搜索标签页、固定项、历史记录，或输入网址" spellcheck="false" autocomplete="off" autofocus>
+  </label>
+  <div id="list" role="listbox"></div>
+  <script type="module" src="src/command.js"></script>
+</body>
+</html>

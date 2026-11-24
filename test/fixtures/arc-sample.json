@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "sidebar": {
+    "containers": [
+      { "global": {} },
+      {
+        "spaces": [
+          "space-1",
+          {
+            "id": "space-1",
+            "title": "Work",
+            "profile": { "default": true },
+            "containerIDs": ["pinned", "c-pinned", "unpinned", "c-unpinned"],
+            "customInfo": { "iconType": { "emoji_v2": "💼" } }
+          }
+        ],
+        "topAppsContainerIDs": [{ "default": true }, "c-fav"],
+        "items": [
+          "c-fav",
+          {
+            "id": "c-fav",
+            "parentID": null,
+            "title": null,
+            "childrenIds": ["fav-1"],
+            "data": { "itemContainer": { "containerType": { "topApps": { "_0": { "default": true } } } } }
+          },
+          "fav-1",
+          {
+            "id": "fav-1",
+            "parentID": "c-fav",
+            "title": null,
+            "childrenIds": [],
+            "createdAt": 783000000.0,
+            "data": { "tab": { "savedURL": "https://mail.google.com/", "savedTitle": "Gmail" } }
+          },
+          "c-pinned",
+          {
+            "id": "c-pinned",
+            "parentID": null,
+            "title": null,
+            "childrenIds": ["pin-1", "folder-1"],
+            "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "space-1" } } } }
+          },
+          "c-unpinned",
+          {
+            "id": "c-unpinned",
+            "parentID": null,
+            "title": null,
+            "childrenIds": [],
+            "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "space-1" } } } }
+          },
+          "pin-1",
+          {
+            "id": "pin-1",
+            "parentID": "c-pinned",
+            "title": null,
+            "childrenIds": [],
+            "createdAt": 783000100.0,
+            "data": { "tab": { "savedURL": "https://github.com/", "savedTitle": "GitHub" } }
+          },
+          "folder-1",
+          {
+            "id": "folder-1",
+            "parentID": "c-pinned",
+            "title": "Docs",
+            "childrenIds": ["pin-2"],
+            "createdAt": 783000200.0,
+            "data": { "list": {} }
+          },
+          "pin-2",
+          {
+            "id": "pin-2",
+            "parentID": "folder-1",
+            "title": "Spec",
+            "childrenIds": [],
+            "createdAt": 783000300.0,
+            "data": { "tab": { "savedURL": "https://example.com/spec", "savedTitle": "Example Spec" } }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+Perch: Arc-style Sidebar with Spaces & Vertical Tabs
+
+本扩展基于 Sidearc 修改而来：
+  来源：https://github.com/winzipsdo/sidearc
+  版本：提交 2a02bbd（manifest 1.8.0，2026-10-30）
+  许可证：MIT，Copyright (c) 2026 Neal Zheng（原文见本目录 LICENSE，按 MIT 要求保留）
+
+相对上游的改动：
+  - 名字、图标换成 Perch 和新画的图标；版本号从 0.1.0 重新开始
+  - 去掉上游的商店资料、更新日志、说明文档、隐私说明、发布脚本和 GitHub 工作流
+  - 设置菜单里去掉指向上游作者的赞助入口
+  - 外壳从 Chrome 自带的侧边栏改成画进网页左边的悬浮侧边栏：鼠标停在网页最左边时滑出来，盖在网页上，
+    不挤网页（inpage.js、src/inpage.js、src/inpagehost.js）；Chrome 自带侧边栏（side_panel）和 sidePanel 权限已去掉
+  - Chrome 自己的页面、出错页等画不进去的页面上，工具栏图标变灰（src/inpagehost.js）
+  - 新增动效：切换空间时整个侧边栏左右滑动（含触控板两指横扫、快速连点时接着滑）；
+    拖拽改成指针拖拽，拿起来的那一项跟手、其他项用弹簧曲线让位；列表变化时各项滑到新位置、
+    固定和加收藏时从原来那一行飞过去、新项淡入、关掉的行原处收起
+    （src/motion.js、src/swipe.js，以及 src/drag.js、src/render.js 里的对应改动）
+  - 新增从 Arc 浏览器导入空间、收藏、固定项、文件夹、空间颜色和 emoji（src/arc.js、src/arcimport.js）；
+    刚装好时侧边栏顶上提示导入，选文件前说明 Arc 的文件在哪
+  - 从 Arc 搬家补全：在 Mac 上自己找到 Arc 的侧边栏文件（src/arcfind.js）；合进现有设置、打开 Arc 今日区的网页、
+    撤销（src/arcmove.js）；搬之前的预览和搬完的逐项对照表（src/arcreport.js）
+  - 搬家时带上 Arc 本机存的网站图标（src/arcicons.js、src/icons.js、src/md5.js）
+  - 搜浏览历史时，中文、日文、韩文按包含匹配补搜一遍（src/histsearch.js）
+  - 新增刚装好时打开的说明页（welcome.html、welcome.css、src/welcome.js）
+  - 新增命令栏（command.html、command.css、src/command.js、src/commands.js、src/cmdwindow.js）
+  - 新增今日标签自动归档（src/archive.js）
+  - 主题色分出当底色用和当字用的两种深浅，浅色空间上的字和焦点框也看得清（sidepanel.css）
+
+参考资料（只参考了格式说明和做法，代码按本扩展的数据结构重写，没有照搬）：
+  - Arc 侧边栏文件格式：cra 的格式说明和解析器，https://github.com/VictorKildahl/cra（MIT）
+  - Arc 空间颜色的取法：ChromeSideBar 的 Arc 导入，https://github.com/monemone-org/ChromeSideBar（Apache-2.0）

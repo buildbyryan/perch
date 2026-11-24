@@ -1,0 +1,77 @@
+{
+  "manifest_version": 3,
+  "name": "Perch: Arc-style Sidebar with Spaces & Vertical Tabs",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "version": "0.1.0",
+  "minimum_chrome_version": "128",
+  "permissions": [
+    "tabs",
+    "storage",
+    "favicon",
+    "search",
+    "clipboardWrite",
+    "sessions",
+    "history",
+    "webNavigation",
+    "tabGroups",
+    "alarms",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>",
+    "file:///*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "__MSG_toggleSidebar__",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "description": "__MSG_toggleSidebar__"
+    },
+    "open-command-bar": {
+      "suggested_key": {
+        "default": "Alt+T",
+        "mac": "Alt+T"
+      },
+      "description": "__MSG_openCommandBar__"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "inpage.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sidepanel.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "use_dynamic_url": true
+    }
+  ]
+}

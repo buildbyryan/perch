@@ -1,0 +1,17 @@
+{
+  "description": {
+    "message": "Calm, Arc-like browsing in Chrome."
+  },
+  "toggleSidebar": {
+    "message": "Show or hide the sidebar"
+  },
+  "openCommandBar": {
+    "message": "Open the command bar"
+  },
+  "cantOpenHere": {
+    "message": "Perch can’t open on this page. It works on regular web pages."
+  },
+  "cantEmbedHere": {
+    "message": "This site doesn’t allow Perch’s sidebar."
+  }
+}

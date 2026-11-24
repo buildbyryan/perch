@@ -1,0 +1,195 @@
+<!doctype html>
+<!-- 不写死语言:页面按 Chrome 的界面语言显示(src/i18n.js 的 setLangPref 会设上 lang)。写死 zh-CN 时,英文界面的 Chrome 会弹「要不要从中文翻译」 -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perch</title>
+  <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+  <!-- 刚装好时打开的欢迎页:从 Arc 搬家,一屏只做一件事(见 src/welcome.js)。每一屏是一个 .screen,同一时间只显示一个 -->
+  <main>
+    <div class="brand"><img src="icons/128.png" alt="" width="28" height="28"><span>Perch</span></div>
+
+    <!-- 第一屏:从 Arc 搬过来 -->
+    <section class="screen" id="s-start" hidden>
+      <h1 data-i18n="wlTitle"></h1>
+      <p class="lead" data-i18n="wlLead"></p>
+      <!-- 示意:Arc 的侧边栏原样搬进 Chrome 的侧边栏(收藏、固定项、今天的标签页) -->
+      <figure class="hero" aria-hidden="true">
+        <div class="hero-win arc"><div class="hero-side"><div class="hv-favs"><i></i><i></i><i></i><i></i></div><div class="hv-row"><i></i><b></b></div><div class="hv-row"><i></i><b></b></div><div class="hv-row"><i></i><b></b></div><div class="hv-sep"></div><div class="hv-row t"><i></i><b></b></div><div class="hv-row t"><i></i><b></b></div></div><div class="hero-page"></div><span class="hero-tag">Arc</span></div>
+        <svg class="hero-arrow" viewBox="0 0 40 16" width="40" height="16"><path d="M2 8h33M29 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="hero-win chrome"><div class="hero-side"><div class="hv-favs"><i></i><i></i><i></i><i></i></div><div class="hv-row"><i></i><b></b></div><div class="hv-row"><i></i><b></b></div><div class="hv-row"><i></i><b></b></div><div class="hv-sep"></div><div class="hv-row t"><i></i><b></b></div><div class="hv-row t"><i></i><b></b></div></div><div class="hero-page"></div><span class="hero-tag">Chrome · Perch</span></div>
+      </figure>
+      <div class="actions">
+        <button class="primary big" id="move" data-i18n="wlMove"></button>
+        <button class="quiet" id="skip" data-i18n="wlSkip"></button>
+      </div>
+      <p class="note" id="start-note" hidden></p>
+      <p class="safe"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.5 2.5 3.6v4c0 3.2 2.3 5.6 5.5 6.9 3.2-1.3 5.5-3.7 5.5-6.9v-4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="m5.6 8 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="wlDataNote"></span></p>
+    </section>
+
+    <!-- 要打开「允许访问文件网址」:画出 Chrome 那一页的样子,小手指点开关的动画 -->
+    <section class="screen" id="s-allow" hidden>
+      <h1 data-i18n="wlAllowTitle"></h1>
+      <p class="lead" data-i18n="wlAllowLead"></p>
+      <figure class="mock chrome" aria-hidden="true">
+        <div class="mk-head"><img src="icons/32.png" alt="" width="20" height="20"><b>Perch</b><span class="mk-scroll"><svg viewBox="0 0 12 12" width="11" height="11"><path d="M6 2v8M2.8 6.8 6 10l3.2-3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="wlScrollDown"></span></span></div>
+        <div class="mk-row ghost"><span data-i18n="wlRowPin"></span><span class="mk-switch"></span></div>
+        <div class="mk-row ghost"><span data-i18n="wlRowIncognito"></span><span class="mk-switch"></span></div>
+        <div class="mk-row target"><span class="mk-label" data-i18n="wlAllowRow"></span><span class="mk-switch flip"><span class="mk-knob"></span></span></div>
+        <svg class="pointer" viewBox="0 0 24 24" width="26" height="26"><path d="M5 2.5v16.2l4.1-3.6 2.7 6.2 2.6-1.1-2.7-6.1h5.6z" fill="#fff" stroke="#16171b" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      </figure>
+      <p class="mk-note" data-i18n="wlAllowNotThis"></p>
+      <p class="hint"><span class="dot"></span><span data-i18n="wlAllowBack"></span></p>
+      <!-- 回到这一页接着搬时,Mac 可能会弹一个提示问能不能访问:画出来,告诉用户点「允许」。
+           标题只写开头「“Google Chrome”想要访问」,后面用省略号;「正在搬」那一屏也有一份 -->
+      <figure class="mac-ask" aria-hidden="true">
+        <div class="ma-box"><span class="ma-icon"><svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.8 10h14.4M10 2.8c-3.3 3.8-3.3 10.6 0 14.4M10 2.8c3.3 3.8 3.3 10.6 0 14.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span><b class="ma-title" data-i18n="wlMacTitle"></b><div class="ma-btns"><span class="ma-btn" data-i18n="wlMacDeny"></span><span class="ma-btn ok" data-i18n="wlMacAllow"></span></div></div>
+        <figcaption data-i18n="wlMacAsk"></figcaption>
+      </figure>
+      <div class="actions">
+        <button class="primary big" id="allow" data-i18n="wlAllowGo"></button>
+        <button class="quiet" data-pick data-i18n="wlPickInstead"></button>
+        <button class="quiet" data-back data-i18n="wlBack"></button>
+      </div>
+      <p class="safe"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.5 2.5 3.6v4c0 3.2 2.3 5.6 5.5 6.9 3.2-1.3 5.5-3.7 5.5-6.9v-4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="m5.6 8 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="wlAllowSafe"></span></p>
+    </section>
+
+    <!-- 自己选文件(Mac):文件在隐藏的「资源库」里,选文件窗口里要按 ⌘⇧G 粘贴路径 -->
+    <section class="screen" id="s-pick" hidden>
+      <h1 data-i18n="wlPick"></h1>
+      <!-- Mac:文件在隐藏的「资源库」里,说清楚在哪、按 ⌘⇧G;别的系统只说文件名(Arc 的 Windows 版文件放在哪还没核实) -->
+      <div class="mac-only">
+        <p class="lead" data-i18n="arcWhere"></p>
+        <div class="path"><code id="arc-path"></code><button class="chip" id="copy-path" data-i18n="wlCopy"></button></div>
+        <p class="lead small" data-i18n="arcHowPick"></p>
+      </div>
+      <p class="lead other-only" data-i18n="wlPickOther"></p>
+      <div class="actions">
+        <button class="primary big" data-choose data-i18n="arcPickFile"></button>
+        <button class="quiet" data-back data-i18n="wlBack"></button>
+      </div>
+      <p class="warn" id="pick-note" hidden></p>
+    </section>
+
+    <!-- 正在搬 -->
+    <section class="screen" id="s-moving" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <h1 data-i18n="wlMoving"></h1>
+      <div class="progress" hidden><div class="bar"><i></i></div><p class="lead small" id="progress-text"></p></div>
+      <p class="note" data-i18n="wlMovingKeep"></p>
+      <!-- 和「打开一个开关」那一屏同一张:提示就是在这一屏弹出来的。回到这一页接着搬时,Mac 可能会弹一个提示问能不能访问:画出来,告诉用户点「允许」。
+           标题只写开头「“Google Chrome”想要访问」,后面用省略号;「正在搬」那一屏也有一份 -->
+      <figure class="mac-ask" aria-hidden="true">
+        <div class="ma-box"><span class="ma-icon"><svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.8 10h14.4M10 2.8c-3.3 3.8-3.3 10.6 0 14.4M10 2.8c3.3 3.8 3.3 10.6 0 14.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span><b class="ma-title" data-i18n="wlMacTitle"></b><div class="ma-btns"><span class="ma-btn" data-i18n="wlMacDeny"></span><span class="ma-btn ok" data-i18n="wlMacAllow"></span></div></div>
+        <figcaption data-i18n="wlMacAsk"></figcaption>
+      </figure>
+    </section>
+
+    <!-- 没找到 -->
+    <section class="screen" id="s-notfound" hidden>
+      <h1 data-i18n="wlNotFoundTitle"></h1>
+      <p class="lead" data-i18n="wlNotFoundLead"></p>
+      <div class="actions">
+        <button class="primary big" data-pick data-i18n="wlPick"></button>
+        <button class="quiet" id="start-anyway" data-i18n="wlStart"></button>
+      </div>
+    </section>
+
+    <!-- 找到了好几份(别的用户的也读得到):让用户选 -->
+    <section class="screen" id="s-who" hidden>
+      <h1 data-i18n="wlWhoTitle"></h1>
+      <p class="lead" data-i18n="wlWhoLead"></p>
+      <div class="who" id="who"></div>
+      <div class="actions">
+        <button class="quiet" data-pick data-i18n="wlPick"></button>
+        <button class="quiet" data-back data-i18n="wlBack"></button>
+      </div>
+    </section>
+
+    <!-- Perch 已经用过一阵:先看一眼再搬 -->
+    <section class="screen" id="s-confirm" hidden>
+      <h1 data-i18n="wlConfirmTitle"></h1>
+      <p class="lead" data-i18n="wlConfirmLead"></p>
+      <div class="table-card" id="confirm-table"></div>
+      <div class="actions">
+        <button class="primary big" id="confirm-go" data-i18n="wlConfirmGo"></button>
+        <button class="quiet" data-back data-i18n="wlBack"></button>
+      </div>
+    </section>
+
+    <!-- 搬好了(或者没用过 Arc、直接开始) -->
+    <section class="screen" id="s-done" hidden>
+      <div class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h1 id="done-title"></h1>
+      <p class="lead" id="done-sum"></p>
+      <div class="spaces" id="done-spaces"></div>
+      <p class="warn" id="done-warn" hidden data-i18n="wlDoneMismatch"></p>
+      <!-- 看明细、撤销说的是上面这次搬的结果:紧挨着结果放,明细也在这里展开 -->
+      <div class="actions result" id="result-actions">
+        <button class="quiet" id="details" data-i18n="wlDetails"></button>
+        <button class="quiet" id="undo" data-i18n="wlUndo"></button>
+      </div>
+      <p class="warn" id="undo-warn" hidden data-i18n="wlUndoWarn"></p>
+      <div class="table-card" id="details-table" hidden></div>
+
+      <!-- 怎么打开侧边栏:鼠标移到窗口最左边滑出(网页左边的悬浮条,见 inpage.js)。这一页自己也放了那一条(最下面的 inpage.js),马上就能试 -->
+      <section class="use" id="use">
+        <h2 data-i18n="wlUseHead"></h2>
+        <!-- 示意:一个窗口,鼠标移到最左边,侧边栏从左边滑出来盖在网页上 -->
+        <figure class="edge-demo" aria-hidden="true">
+          <div class="ed-win">
+            <div class="ed-page"><b></b><i></i><i></i><i></i><i></i></div>
+            <div class="ed-side hero-side"><div class="hv-favs"><i></i><i></i><i></i><i></i></div><div class="hv-row"><i></i><b></b></div><div class="hv-row"><i></i><b></b></div><div class="hv-row"><i></i><b></b></div><div class="hv-sep"></div><div class="hv-row t"><i></i><b></b></div><div class="hv-row t"><i></i><b></b></div></div>
+            <svg class="ed-pointer" viewBox="0 0 24 24" width="22" height="22"><path d="M5 2.5v16.2l4.1-3.6 2.7 6.2 2.6-1.1-2.7-6.1h5.6z" fill="#fff" stroke="#16171b" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          </div>
+        </figure>
+        <ol class="ls-steps"><li data-i18n="wlUse1"></li><li id="use-2"></li><li id="use-3"></li></ol>
+        <p class="hint"><span class="dot"></span><span data-i18n="wlUseTry"></span></p>
+      </section>
+
+      <h2><span data-i18n="wlMoreTitle"></span><span class="sub" data-i18n="wlMoreLead"></span></h2>
+      <div class="cards">
+        <article class="card" id="ext-card" hidden>
+          <div class="card-head"><span class="ico"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M8 3.2a1.8 1.8 0 0 1 3.6 0V5h3.1c.7 0 1.3.6 1.3 1.3v2.9h-1.6a1.9 1.9 0 0 0 0 3.8H16v3c0 .7-.6 1.3-1.3 1.3h-3v-1.6a1.9 1.9 0 0 0-3.8 0V17.3H5.3c-.7 0-1.3-.6-1.3-1.3v-3h1.6a1.9 1.9 0 0 0 0-3.8H4V6.3C4 5.6 4.6 5 5.3 5H8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></span><b id="ext-head"></b></div>
+          <p data-i18n="wlExtBody"></p>
+          <ul class="ext-list" id="ext-list"></ul>
+        </article>
+
+        <article class="card" id="pwd-card">
+          <div class="card-head"><span class="ico"><svg viewBox="0 0 20 20" width="18" height="18"><circle cx="7" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.6 10H17M14.5 10v2.6M17 10v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span><b data-i18n="wlPwdHead"></b></div>
+          <p data-i18n="wlPwdBody"></p>
+          <ol class="mini-steps">
+            <li><span data-i18n="wlPwd1"></span><div class="path"><code id="pwd-url"></code><button class="chip" id="copy-pwd" data-i18n="wlCopy"></button></div></li>
+            <li><span data-i18n="wlPwd2"></span><div><button class="chip" data-open="chrome://password-manager/settings" data-i18n="wlPwdOpen"></button></div></li>
+            <li><span data-i18n="wlPwd3"></span></li>
+          </ol>
+        </article>
+
+        <article class="card">
+          <div class="card-head"><span class="ico"><svg viewBox="0 0 20 20" width="18" height="18"><rect x="2.5" y="5" width="15" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 8h1M9.5 8h1M13.5 8h1M6.5 12h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span><b data-i18n="wlTipsHead"></b></div>
+          <p id="tip-panel"></p>
+          <p id="tip-cmd"></p>
+          <p class="small"><span data-i18n="wlTipKeys"></span> <button class="link" data-open="chrome://extensions/shortcuts" data-i18n="wlOpenShortcuts"></button></p>
+        </article>
+      </div>
+
+      <!-- 收尾:翻到最底下的人要知道下一步是什么:在这一页上就让侧边栏滑出来看看 -->
+      <div class="finish">
+        <h2 data-i18n="wlFinishTitle"></h2>
+        <p class="lead" data-i18n="wlFinishLead"></p>
+        <div class="actions">
+          <button class="primary big" id="try-strip" data-i18n="wlTryStrip"></button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <script type="module" src="src/welcome.js"></script>
+  <!-- 网页左边的悬浮条:欢迎页上也放一条,用户在这一页上就能试 -->
+  <script src="inpage.js"></script>
+</body>
+</html>

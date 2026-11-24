@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perch</title>
+  <link rel="stylesheet" href="sidepanel.css">
+  <!-- 侧边栏用到的模块一次性并行加载,而不是一层层发现后再加载;src/ 下新增模块时记得加上 -->
+  <link rel="modulepreload" href="src/arc.js">
+  <link rel="modulepreload" href="src/arcimport.js">
+  <link rel="modulepreload" href="src/folders.js">
+  <link rel="modulepreload" href="src/i18n.js">
+  <link rel="modulepreload" href="src/inpage.js">
+  <link rel="modulepreload" href="src/dom.js">
+  <link rel="modulepreload" href="src/drag.js">
+  <link rel="modulepreload" href="src/events.js">
+  <link rel="modulepreload" href="src/items.js">
+  <link rel="modulepreload" href="src/keys.js">
+  <link rel="modulepreload" href="src/logic.js">
+  <link rel="modulepreload" href="src/menus.js">
+  <link rel="modulepreload" href="src/motion.js">
+  <link rel="modulepreload" href="src/protocol.js">
+  <link rel="modulepreload" href="src/render.js">
+  <link rel="modulepreload" href="src/restore.js">
+  <link rel="modulepreload" href="src/spaces.js">
+  <link rel="modulepreload" href="src/store.js">
+  <link rel="modulepreload" href="src/swipe.js">
+  <link rel="modulepreload" href="src/tabs.js">
+  <link rel="modulepreload" href="src/ui.js">
+</head>
+<body>
+  <header>
+    <!-- 最上面一条细栏:左边是“一直开着”按钮(位置同 Arc 侧边栏顶上收起、展开侧边栏那个按钮)。只在嵌进网页里时显示(见 src/inpage.js),
+         按下 = 网页里那一条鼠标移开也不收回(和点工具栏图标一样) -->
+    <div id="topbar" hidden>
+      <button id="keep-open" class="ghost" type="button" aria-pressed="false" data-i18n-title="keepOpen" title="让侧边栏一直开着">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><path class="bar" d="M4.5 3.25H6v9.5H4.5a2.25 2.25 0 0 1-2.25-2.25v-5A2.25 2.25 0 0 1 4.5 3.25z" stroke="none"/><rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2.25"/><path d="M6 3.25v9.5"/></svg>
+      </button>
+    </div>
+    <!-- 上次的标签页没有回来时的提示(见 src/restore.js) -->
+    <div id="restore-bar" class="notice"><div><div class="card"></div></div></div>
+    <!-- 刚装好、还什么都没有时提示可以从 Arc 导入(见 src/arcimport.js) -->
+    <div id="arc-bar" class="notice"><div><div class="card"></div></div></div>
+    <label class="search">
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+      <input id="search" type="text" data-i18n-placeholder="searchPlaceholder" placeholder="搜索标签页或输入网址" spellcheck="false" autocomplete="off">
+    </label>
+    <!-- 收藏夹放在顶部、滚动区外面(和 Arc 一样),所有空间共用,切空间时不动;空间名也在滚动区外面(在下面的 #pane 里) -->
+    <section id="favs" class="zone grid" data-zone="fav"></section>
+  </header>
+
+  <!-- 切空间时整个 #pane(空间名、固定标签、标签页列表)左右滑动,#stage 负责裁掉滑出去的部分(见 src/motion.js) -->
+  <div id="stage">
+    <div id="pane">
+      <div class="space-head">
+        <!-- 空间名、小箭头、数字是同一个点击区域:点它折叠/展开这个空间的固定标签;折叠时箭头一直在,后面标着里面开着几个标签页 -->
+        <span id="pins-toggle-area" data-i18n-title="togglePins" title="点击折叠或展开固定标签">
+          <span id="space-name"></span>
+          <span id="pins-toggle">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>
+          </span>
+          <span id="pins-count" hidden></span>
+        </span>
+        <i id="space-private" class="badge" data-i18n-title="noHistoryBadgeTip" title="此空间不记录浏览历史" hidden>
+          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z"/><circle cx="8" cy="8" r="1.8"/><path d="M3 13L13 3"/></svg>
+          <span data-i18n="noHistoryBadge">不记录历史</span>
+        </i>
+        <!-- 搜索不常用,平时收成一个放大镜:点它或按 / 、⌘F 才在顶部展开搜索框(见 ui.js 的 openSearch) -->
+        <button id="search-toggle" class="ghost" data-i18n-title="searchTip" title="搜索（/）">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        </button>
+        <button id="space-menu" class="ghost" data-i18n-title="spaceSettings" title="空间设置">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><circle cx="3" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="13" cy="8" r="1.3"/></svg>
+        </button>
+      </div>
+      <main id="scroll">
+        <section id="pins" class="zone list" data-zone="pin"></section>
+
+        <div class="divider">
+          <span></span>
+          <button id="clear" class="ghost" data-i18n-title="clearTip" title="关闭此空间中除当前标签页外的所有未固定标签页"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v8M2.8 6.8 6 10l3.2-3.2"/></svg><span data-i18n="clear">清理</span></button>
+        </div>
+
+        <button id="new-tab" class="row new">
+          <span class="i"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg></span>
+          <span class="title" data-i18n="newTab">新标签页</span>
+        </button>
+        <section id="tabs" class="zone list" data-zone="tab"></section>
+        <section id="history" hidden>
+          <div class="divider"><b data-i18n="historyHead">历史记录</b><span></span></div>
+          <div id="history-list" class="list"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <footer id="spaces"></footer>
+
+  <div id="toast" hidden></div>
+  <div id="menu" hidden></div>
+  <dialog id="dlg"></dialog>
+
+  <script src="boot.js"></script>
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

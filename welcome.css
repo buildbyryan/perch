@@ -1,0 +1,405 @@
+/* 刚装好时的欢迎页:颜色和侧边栏一样由主题色 --accent 调出来(这几行基本和 sidepanel.css 开头一致),用默认的主题色。
+   不同的是次要文字 --fg-2 深一些(72%):这一页是大段说明文字,侧边栏的 62% 在亮色下对比度不到 4.5:1 */
+:root {
+  color-scheme: light dark;
+  --accent: #6b7cff;
+  --accent-fill: oklch(from var(--accent) min(l, 0.52) c h);
+  --accent-ink: oklch(from var(--accent) min(l, 0.5) c h);
+  --bg1: color-mix(in oklch, var(--accent) 26%, #fff);
+  --bg2: color-mix(in oklch, var(--accent) 13%, #f7f7f9);
+  --fg: color-mix(in oklch, var(--accent) 22%, #14151a);
+  --fg-2: color-mix(in srgb, var(--fg) 72%, transparent);
+  /* 最淡一级只给装饰性的字;要人读的说明一律用 --fg-2(亮色下对比度 4.5:1 以上) */
+  --fg-3: color-mix(in srgb, var(--fg) 52%, transparent);
+  --fill: color-mix(in srgb, var(--fg) 6%, transparent);
+  --fill-hover: color-mix(in srgb, var(--fg) 10%, transparent);
+  --line: color-mix(in srgb, var(--fg) 11%, transparent);
+  --card: rgba(255, 255, 255, 0.92);
+  --shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.08), 0 3px 8px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 2px 4px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.1);
+  /* 示意图里画的是 Chrome 自己的页面:用 Chrome 的颜色,不跟主题色 */
+  --cr-bg: #ffffff;
+  /* Chrome 设置页卡片的颜色(真截图的底色):外框用它,和截图接得上 */
+  --cr-card: #ffffff;
+  --cr-fg: #1f1f1f;
+  --cr-fg-2: #5e5e5e;
+  --cr-line: #e3e3e3;
+  --cr-bar: #e9eaec;
+  --cr-on: #0b57d0;
+  --cr-off: #e1e3e1;
+  --cr-off-line: #747775;
+  --cr-knob-off: #747775;
+  --cr-knob-on: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg1: color-mix(in oklch, var(--accent) 24%, #17181c);
+    --bg2: color-mix(in oklch, var(--accent) 9%, #131417);
+    --fg: color-mix(in oklch, var(--accent) 12%, #f2f3f7);
+    --card: rgba(255, 255, 255, 0.08);
+    --shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 36px rgba(0, 0, 0, 0.45);
+    --accent-ink: oklch(from var(--accent) max(l, 0.78) c h);
+    --cr-bg: #1f1f1f;
+    --cr-card: #292a2d;
+    --cr-fg: #e3e3e3;
+    --cr-fg-2: #a8a8a8;
+    --cr-line: #3a3a3a;
+    --cr-bar: #333436;
+    --cr-on: #a8c7fa;
+    --cr-off: #2b2b2b;
+    --cr-off-line: #8e918f;
+    --cr-knob-off: #8e918f;
+    --cr-knob-on: #062e6f;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--bg2); }
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: linear-gradient(180deg, var(--bg1), var(--bg2)) fixed;
+  color: var(--fg);
+  font: 400 14px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  /* 和侧边栏一样用系统默认的画字方式(sidepanel.css 的说明) */
+  -webkit-font-smoothing: auto;
+}
+main { max-width: 600px; margin: 0 auto; padding: 56px 24px 72px; }
+button { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.brand { display: flex; align-items: center; gap: 9px; margin-bottom: 44px; font-weight: 600; font-size: 15px; letter-spacing: -0.005em; }
+.brand img { border-radius: 7px; }
+
+/* 每一屏:换屏时淡入、往上走一点(系统设置了减少动态效果就不动) */
+.screen.enter { animation: enter 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes enter {
+  from { opacity: 0; transform: translateY(10px); }
+}
+h1 { margin: 0 0 10px; font-size: 30px; font-weight: 650; line-height: 1.22; letter-spacing: -0.02em; }
+h2 { display: flex; align-items: baseline; gap: 10px; margin: 56px 0 16px; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+h2 .sub { color: var(--fg-2); font-weight: 400; font-size: 13px; }
+.lead { margin: 0; color: var(--fg-2); font-size: 15.5px; line-height: 1.65; }
+/* 段落最后一行不只剩一两个字 */
+.lead, .card p, .hint, .safe, .mk-note, .note, .mini-steps li, .warn { text-wrap: pretty; }
+.lead.small, .small { font-size: 13.5px; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 30px; }
+.primary {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 11px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  transition: background 0.15s, transform 0.12s;
+}
+.primary.big { height: 46px; padding: 0 26px; border-radius: 13px; font-size: 15.5px; }
+.primary:hover { background: color-mix(in srgb, var(--accent-fill) 88%, #000); }
+.primary:active { transform: scale(0.98); }
+.quiet { height: 40px; padding: 0 6px; color: var(--accent-ink); font-weight: 500; }
+.quiet:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* 一行里第一个是文字按钮时,和上面的内容左对齐(按钮自己左右各留了 6px) */
+.actions > .quiet:first-child { margin-left: -6px; }
+/* 撤销确认:和下面那行说明前的「!」同一个颜色 */
+.quiet.sure { color: #d9480f; }
+@media (prefers-color-scheme: dark) {
+  .quiet.sure, .warn::before { color: #ff922b; }
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--fill);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.chip:hover { background: var(--fill-hover); }
+.chip.big { height: 40px; padding: 0 16px; font-size: 14px; }
+.link { color: var(--accent-ink); font-weight: 500; }
+.link:hover { text-decoration: underline; }
+.note { min-height: 20px; margin: 12px 0 0; color: var(--fg-2); font-size: 13.5px; }
+.note.ok::before { content: "✓ "; color: var(--accent-ink); font-weight: 600; }
+.warn { margin: 14px 0 0; color: var(--fg-2); font-size: 13.5px; }
+.warn::before { content: "! "; color: #d9480f; font-weight: 700; }
+
+/* ---------- 第一屏的示意:左边 Arc,右边 Chrome 加 Perch,侧边栏里一样的东西 ---------- */
+.hero { display: flex; align-items: center; gap: 14px; margin: 30px 0 0; }
+.hero-win { position: relative; flex: 1; display: flex; padding: 8px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.hero-side { width: 46%; padding: 6px 6px 10px; overflow: hidden; border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.hero-win.chrome .hero-side { background: linear-gradient(180deg, var(--bg1), var(--bg2)); box-shadow: inset 0 0 0 0.5px var(--line); }
+.hero-page { flex: 1; margin-left: 8px; border-radius: 6px; background: var(--fill); }
+.hv-favs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 7px; }
+.hv-favs i { height: 13px; border-radius: 4px; background: var(--card); box-shadow: 0 0 0 0.5px var(--line); }
+.hv-favs i:nth-child(1) { background: #f0913f; } .hv-favs i:nth-child(2) { background: #4fae6e; } .hv-favs i:nth-child(3) { background: #6b7cff; } .hv-favs i:nth-child(4) { background: #e5687a; }
+.hv-row { display: flex; align-items: center; gap: 5px; height: 13px; margin-top: 4px; }
+.hv-row i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--fg-3); }
+.hv-row b { height: 4px; border-radius: 2px; background: var(--fg-3); opacity: 0.55; width: 70%; }
+.hv-row:nth-of-type(3) b { width: 52%; } .hv-row:nth-of-type(4) b { width: 62%; } .hv-row.t:last-child b { width: 44%; }
+.hv-sep { height: 1px; margin: 7px 2px 3px; background: var(--line); }
+.hero-tag { position: absolute; left: 10px; bottom: -22px; color: var(--fg-2); font-size: 12px; font-weight: 500; }
+.hero-arrow { flex: none; color: var(--accent-ink); }
+.hero + .actions { margin-top: 44px; }
+/* 进来时右边那一份一行行出现,像是刚搬过去 */
+@media (prefers-reduced-motion: no-preference) {
+  .screen.enter .hero-win.chrome .hero-side > * { animation: land 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .screen.enter .hero-win.chrome .hero-side > :nth-child(1) { animation-delay: 0.35s; }
+  .screen.enter .hero-win.chrome .hero-side > :nth-child(2) { animation-delay: 0.42s; }
+  .screen.enter .hero-win.chrome .hero-side > :nth-child(3) { animation-delay: 0.49s; }
+  .screen.enter .hero-win.chrome .hero-side > :nth-child(4) { animation-delay: 0.56s; }
+  .screen.enter .hero-win.chrome .hero-side > :nth-child(5) { animation-delay: 0.6s; }
+  .screen.enter .hero-win.chrome .hero-side > :nth-child(6) { animation-delay: 0.66s; }
+  .screen.enter .hero-win.chrome .hero-side > :nth-child(7) { animation-delay: 0.72s; }
+  .screen.enter .hero-arrow { animation: slide 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+}
+@keyframes land {
+  from { opacity: 0; transform: translateX(-10px); }
+}
+@keyframes slide {
+  from { opacity: 0; transform: translateX(-8px); }
+}
+
+/* ---------- 示意图:Chrome 里 Perch 的详情页那一块 ---------- */
+.mock { margin: 26px 0 0; border-radius: 14px; background: var(--cr-bg); color: var(--cr-fg); box-shadow: var(--shadow-lg); font-family: system-ui, -apple-system, "PingFang SC", sans-serif; }
+.mock.chrome { position: relative; padding: 6px 0 12px; overflow: hidden; }
+.mk-head { display: flex; align-items: center; gap: 10px; padding: 12px 20px 12px; font-size: 14px; }
+.mk-head img { border-radius: 4px; }
+.mk-scroll { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 9px 2px 7px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, var(--cr-bg)); color: color-mix(in oklch, var(--accent) 70%, var(--cr-fg)); font-size: 12px; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .mk-scroll svg { animation: nudge 1.6s ease-in-out infinite; }
+}
+@keyframes nudge {
+  50% { transform: translateY(2px); }
+}
+.mk-note { margin: 10px 2px 0; color: var(--fg-2); font-size: 12.5px; }
+/* Mac 可能弹的访问提示:画成系统提示框的样子(图标、粗体标题、两个一样宽的按钮),「允许」那个外面一圈慢慢呼吸;右边一句话 */
+.mac-ask { display: flex; align-items: center; gap: 18px; margin: 18px 0 0; }
+:root:not(.mac) .mac-ask { display: none; }
+.ma-box { flex: none; display: grid; justify-items: center; gap: 8px; width: 220px; padding: 16px 14px 14px; border-radius: 18px; background: color-mix(in srgb, var(--cr-bg) 94%, transparent); box-shadow: var(--shadow-lg); color: var(--cr-fg); user-select: none; }
+.ma-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(180deg, color-mix(in srgb, var(--cr-fg) 8%, var(--cr-bg)), color-mix(in srgb, var(--cr-fg) 16%, var(--cr-bg))); box-shadow: inset 0 0 0 0.5px var(--cr-line); color: var(--cr-fg-2); }
+.ma-title { font-size: 12.5px; font-weight: 600; line-height: 1.35; text-align: center; }
+.ma-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 4px; }
+.ma-btn { display: grid; place-items: center; height: 26px; padding: 0 8px; border-radius: 8px; background: var(--cr-bar); color: var(--cr-fg); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.ma-btn.ok { position: relative; background: #0a6cff; color: #fff; }
+.ma-btn.ok::after { content: ""; position: absolute; inset: -3px; border-radius: 10px; box-shadow: 0 0 0 2px rgba(10, 108, 255, 0.5); animation: breathe-blue 2.4s ease-in-out infinite; }
+@keyframes breathe-blue {
+  50% { box-shadow: 0 0 0 5px rgba(10, 108, 255, 0.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ma-btn.ok::after { animation: none; }
+}
+.mac-ask figcaption { color: var(--fg-2); font-size: 14px; text-wrap: pretty; }
+/* 窄屏:那句话放到提示框下面,不挤成几个字一行 */
+@media (max-width: 520px) {
+  .mac-ask { flex-direction: column; align-items: flex-start; gap: 10px; }
+}
+.mk-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; margin: 0 20px; border-top: 1px solid var(--cr-line); font-size: 14px; }
+.mk-row.ghost { color: var(--cr-fg-2); opacity: 0.75; }
+/* 要打开的那一行:外面一圈主题色的光,慢慢呼吸 */
+.mk-row.target { position: relative; margin: 0 8px; padding: 0 12px; border-top-color: transparent; border-radius: 10px; }
+.mk-row.target + .mk-row { border-top-color: transparent; }
+.mk-row.target::before { content: ""; position: absolute; inset: 2px 0; border-radius: 10px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); animation: breathe 2.4s ease-in-out infinite; pointer-events: none; }
+@keyframes breathe {
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); }
+}
+.mk-label { font-weight: 500; }
+/* Chrome 的开关:关着是浅灰底、灰色圆点;开着是蓝底、白色圆点在右边 */
+.mk-switch { position: relative; flex: none; width: 34px; height: 18px; border-radius: 9px; background: var(--cr-off); box-shadow: inset 0 0 0 1.5px var(--cr-off-line); }
+.mk-switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--cr-knob-off); }
+.mk-switch.on { background: var(--cr-on); box-shadow: none; }
+.mk-switch.on::after { left: 19px; top: 3px; width: 12px; height: 12px; background: var(--cr-knob-on); }
+.mk-switch.flip::after { content: none; }
+.mk-switch.flip .mk-knob { position: absolute; top: 4px; left: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--cr-knob-off); }
+/* 小手指:从右下角移过来,点一下开关,开关打开,停一会儿,再从头来 */
+.pointer { position: absolute; left: 0; top: 0; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.3)); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mk-switch.flip { animation: sw-track 4.4s infinite; }
+  .mk-switch.flip .mk-knob { animation: sw-knob 4.4s infinite; }
+  .pointer { animation: tap 4.4s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk-switch.flip { background: var(--cr-on); box-shadow: none; }
+  .mk-switch.flip .mk-knob { left: 19px; top: 3px; width: 12px; height: 12px; background: var(--cr-knob-on); }
+  .pointer { display: none; }
+}
+@keyframes tap {
+  0% { transform: translate(var(--px0), var(--py0)); opacity: 0; }
+  8% { opacity: 1; }
+  34% { transform: translate(var(--px1), var(--py1)) scale(1); }
+  38% { transform: translate(var(--px1), var(--py1)) scale(0.86); }
+  43% { transform: translate(var(--px1), var(--py1)) scale(1); }
+  78% { transform: translate(var(--px1), var(--py1)); opacity: 1; }
+  90%, 100% { transform: translate(calc(var(--px1) + 26px), calc(var(--py1) + 30px)); opacity: 0; }
+}
+@keyframes sw-track {
+  0%, 39% { background: var(--cr-off); box-shadow: inset 0 0 0 1.5px var(--cr-off-line); }
+  44%, 88% { background: var(--cr-on); box-shadow: inset 0 0 0 0 transparent; }
+  96%, 100% { background: var(--cr-off); box-shadow: inset 0 0 0 1.5px var(--cr-off-line); }
+}
+@keyframes sw-knob {
+  0%, 39% { left: 4px; top: 4px; width: 10px; height: 10px; background: var(--cr-knob-off); }
+  44%, 88% { left: 19px; top: 3px; width: 12px; height: 12px; background: var(--cr-knob-on); }
+  96%, 100% { left: 4px; top: 4px; width: 10px; height: 10px; background: var(--cr-knob-off); }
+}
+/* 圆点对齐第一行的中间(窄屏折成两行时不跑到两行中间去):行高 1.6em,圆点 7px */
+.hint { display: flex; align-items: flex-start; gap: 9px; margin: 18px 0 0; color: var(--fg-2); font-size: 14px; }
+.hint .dot { flex: none; width: 7px; height: 7px; margin-top: calc(0.8em - 3.5px); border-radius: 50%; background: var(--accent-fill); }
+.safe { display: flex; gap: 8px; align-items: flex-start; margin: 26px 0 0; color: var(--fg-2); font-size: 12.5px; line-height: 1.6; }
+.safe svg { flex: none; margin-top: 2px; }
+
+/* ---------- 自己选文件 ---------- */
+:root:not(.mac) .mac-only, :root.mac .other-only { display: none; }
+.path { display: flex; align-items: center; gap: 10px; margin: 16px 0; padding: 10px 10px 10px 14px; border-radius: 11px; background: var(--card); box-shadow: var(--shadow); }
+.path code { flex: 1; min-width: 0; font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; color: var(--fg); }
+
+/* ---------- 正在搬 ---------- */
+#s-moving { padding-top: 24px; }
+.spinner { width: 34px; height: 34px; margin: 0 0 22px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 18%, transparent); border-top-color: var(--accent-fill); animation: spin 0.9s linear infinite; }
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2.4s; }
+}
+.progress { max-width: 360px; margin: 18px 0 0; }
+/* 有进度条时不再转圈,进度只显示一遍 */
+#s-moving:has(.progress:not([hidden])) .spinner { display: none; }
+.progress .bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 14%, transparent); overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent-fill); transition: width 0.25s ease-out; }
+.progress .lead { margin-top: 10px; font-variant-numeric: tabular-nums; }
+
+/* ---------- 找到好几份 ---------- */
+.who { display: grid; gap: 10px; max-width: 420px; margin-top: 24px; }
+.who-item { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px 0 14px; border-radius: 13px; background: var(--card); box-shadow: var(--shadow); text-align: left; font-size: 15px; font-weight: 550; transition: box-shadow 0.15s, transform 0.12s; }
+.who-item:hover { box-shadow: var(--shadow-lg); }
+.who-item:active { transform: scale(0.99); }
+.who-item .av { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); }
+.who-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who-item .go { color: var(--fg-3); }
+
+/* ---------- 搬好了 ---------- */
+.done-mark { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 20px; border-radius: 50%; background: var(--accent-fill); color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .screen.enter .done-mark { animation: pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) 0.05s both; }
+  .screen.enter .done-mark path { stroke-dasharray: 20; animation: draw 0.4s ease-out 0.25s both; }
+}
+@keyframes pop {
+  from { transform: scale(0.6); opacity: 0; }
+}
+@keyframes draw {
+  from { stroke-dashoffset: 20; }
+}
+.spaces { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.spaces:empty { display: none; }
+.space { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 10px; border-radius: 15px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; font-weight: 500; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.space .emoji { font-size: 14px; line-height: 1; }
+.space .swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15); }
+
+/* 明细:导入后的对照表(src/arcreport.js 拼的,样式和侧边栏的对话框各写各的) */
+.table-card { margin-top: 20px; padding: 14px 18px; border-radius: 13px; background: var(--card); box-shadow: var(--shadow); font-size: 13.5px; }
+.table-card p { margin: 0 0 8px; color: var(--fg-2); }
+.table-card p.sum { color: var(--fg); font-weight: 600; }
+.table-card p.note { margin: 8px 0 0; font-size: 12.5px; }
+.table-card table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table-card th { text-align: left; font-weight: 500; color: var(--fg-2); font-size: 12px; padding: 4px 8px 6px 0; }
+.table-card td { padding: 6px 8px 6px 0; border-top: 1px solid var(--line); }
+.table-card td:first-child { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-card tr.bad td, .table-card .bad { color: #d9480f; }
+.table-card .diff { color: #d9480f; font-weight: 600; }
+
+/* ---------- 怎么打开侧边栏 ---------- */
+.use h2 { margin: 40px 0 6px; }
+/* 示意:一个窗口,鼠标移到最左边,侧边栏从左边滑出来盖在网页上,鼠标移开又收回去(循环) */
+.edge-demo { margin: 18px 0 0; }
+.ed-win { position: relative; height: 168px; padding: 8px; overflow: hidden; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-lg); }
+.ed-page { height: 100%; padding: 16px 18px; box-sizing: border-box; border-radius: 6px; background: var(--fill); }
+.ed-page b, .ed-page i { display: block; height: 6px; margin-top: 10px; border-radius: 3px; background: var(--fg-3); opacity: 0.35; }
+.ed-page b { width: 34%; height: 9px; margin-top: 0; opacity: 0.5; }
+.ed-page i:nth-of-type(1) { width: 82%; } .ed-page i:nth-of-type(2) { width: 74%; } .ed-page i:nth-of-type(3) { width: 79%; } .ed-page i:nth-of-type(4) { width: 46%; }
+.ed-win .ed-side { position: absolute; top: 12px; bottom: 12px; left: 12px; width: 34%; max-width: 190px; box-sizing: border-box; border-radius: 9px;
+  background: linear-gradient(180deg, var(--bg1), var(--bg2)); box-shadow: 0 0 0 0.5px var(--line), 0 8px 24px rgba(0, 0, 0, 0.16); }
+.ed-pointer { position: absolute; left: 0; top: 0; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.3)); }
+@media (prefers-reduced-motion: no-preference) {
+  .ed-win .ed-side { animation: ed-side 4.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
+  .ed-pointer { animation: ed-pointer 4.6s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed-pointer { transform: translate(2px, 132px); }
+}
+@keyframes ed-side {
+  0%, 30% { transform: translateX(calc(-100% - 24px)); }
+  38%, 70% { transform: none; }
+  78%, 100% { transform: translateX(calc(-100% - 24px)); }
+}
+/* 箭头停在左边缘、小侧边栏最下面的空白处(内容到 134 为止,侧边栏底在 156),不压在那几行上 */
+@keyframes ed-pointer {
+  0% { transform: translate(260px, 110px); }
+  24%, 64% { transform: translate(2px, 132px); }
+  68% { transform: translate(110px, 124px); }
+  76%, 100% { transform: translate(260px, 110px); }
+}
+.ls-steps { margin: 16px 0 0; padding-left: 22px; color: var(--fg); font-size: 14px; line-height: 1.6; }
+.ls-steps li { margin: 6px 0 0; padding-left: 2px; text-wrap: pretty; }
+.ls-steps li::marker { color: var(--accent-ink); font-weight: 700; }
+/* 看明细、撤销:紧挨着搬好的结果 */
+.actions.result { margin-top: 14px; }
+.actions.result + .warn { margin-top: 4px; }
+
+/* 一句话里画出来的按钮和键盘上的键 */
+.keys { display: inline-flex; gap: 4px; margin: 0 3px; vertical-align: 1px; }
+.keys kbd { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--card); color: var(--fg); box-shadow: 0 0 0 0.5px var(--line), 0 1.5px 0 var(--line); font: 600 12px/1 system-ui, -apple-system, sans-serif; }
+.keys kbd b { font-size: 13px; font-weight: 500; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- 可以跳过的几张卡片 ---------- */
+.cards { display: grid; gap: 12px; }
+/* 整页的收尾:和上面的可选内容用一条线隔开 */
+.finish { margin-top: 56px; padding-top: 4px; border-top: 1px solid var(--line, rgba(128,128,128,0.2)); }
+.finish h2 { margin-top: 40px; margin-bottom: 8px; }
+/* 收尾那句折成两行时两行差不多长,不让最后一行只剩“掉了。” */
+.finish .lead { text-wrap: balance; }
+.finish .actions { margin-top: 22px; }
+.card { padding: 16px 18px 18px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.card-head b { font-weight: 600; font-size: 14.5px; }
+.card .ico { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent-ink); flex: none; }
+.card p { margin: 6px 0 0; color: var(--fg-2); font-size: 13.5px; }
+/* 卡片里的中文段落带键帽,text-wrap: pretty 管不住:500 宽左右末行只剩“网址。”“图钉。”,390 宽还拆开“一直开 / 着”。
+   只在标点和空格处换行,放不下时再随处断(不用 balance:它会拆词) */
+:lang(zh) .card p { word-break: keep-all; overflow-wrap: anywhere; }
+.card > .chip { margin-top: 12px; }
+.mini-steps { margin: 10px 0 0; padding-left: 20px; color: var(--fg-2); font-size: 13.5px; }
+.mini-steps li { margin: 8px 0 0; padding-left: 2px; }
+.mini-steps li::marker { color: var(--accent-ink); font-weight: 600; }
+.mini-steps .path { margin: 8px 0 0; padding: 6px 6px 6px 12px; box-shadow: 0 0 0 0.5px var(--line); }
+.mini-steps li > div:not(.path) { margin-top: 8px; }
+/* 搬好以后那一屏的密码三步:中文在 580 宽以下末行只剩“文件。”“加密。”,还拆开“刚 / 才”“密 / 码”。
+   只在标点和空格处换行,只放在窄窗口里(不限宽度时 1440 宽第 1 步会多出一行) */
+@media (max-width: 580px) { :lang(zh) .mini-steps li > span { word-break: keep-all; overflow-wrap: anywhere; } }
+.ext-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.ext-list li { display: flex; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--line); }
+.ext-list li:first-child { border-top: 0; }
+.ext-list img, .ext-ph { flex: none; width: 20px; height: 20px; border-radius: 5px; }
+.ext-ph { display: grid; place-items: center; background: var(--fill); color: var(--fg-3); }
+.ext-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 13.5px; }
+
+@media (max-width: 520px) {
+  main { padding: 36px 18px 56px; }
+  /* 中文三步在窄窗口里 text-wrap: pretty 管不住:末行只剩“收回。”“来了。”,词也被拆开(“图 / 标”“回 / 来”)。
+     只在标点和空格处换行;一段放不下时再随处断,不会顶出去。只放在窄窗口里:更宽时(正文栏 552)这样排会让中间行右边空出一大截 */
+  :lang(zh) .ls-steps li { word-break: keep-all; overflow-wrap: anywhere; }
+  .hero { gap: 8px; }
+  .hero-page { display: none; }
+  .hero-side { width: 100%; }
+  .brand { margin-bottom: 30px; }
+  h1 { font-size: 26px; }
+}
