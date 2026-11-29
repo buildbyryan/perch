@@ -9,7 +9,7 @@ Arc 将在 2026 年 12 月 22 日停止运行。Perch 给想留在 Chrome、又�
   <img alt="Chrome 里的 Perch：侧边栏浮在网页左边，有收藏、一个空间的固定项和文件夹、开着的标签页" src="docs/images/sidebar-light-zh.png" width="800">
 </picture>
 
-即将上架 Chrome 应用商店 · [隐私政策](PRIVACY.zh-CN.md) · [English](README.md)
+[已上架 Chrome 应用商店](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi) · [隐私政策](PRIVACY.zh-CN.md) · [English](README.md)
 
 ## 为什么用 Perch
 
@@ -34,9 +34,9 @@ Arc 将在 2026 年 12 月 22 日停止运行。Perch 给想留在 Chrome、又�
 
 ## 安装
 
-Perch 即将上架 Chrome 应用商店。需要 Chrome 128 或更新的版本。
+从 [Chrome 应用商店](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi)安装 Perch。需要 Chrome 128 或更新的版本。
 
-商店审核期间，可以从这个仓库下载后手动加载：
+想手动加载，也可以从这个仓库下载：
 
 1. 在这个仓库的页面上点 **Code**，再点 **Download ZIP**，下载后解压。
 2. 打开 `chrome://extensions`，打开右上角的“开发者模式”。

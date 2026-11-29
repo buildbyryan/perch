@@ -9,7 +9,7 @@ Arc stops working on December 22, 2026. Perch is for people who want to keep Arc
   <img alt="Perch in Chrome: the sidebar floating over the left edge of a web page, with favorites, a space's pinned tabs and folder, and its open tabs" src="docs/images/sidebar-light.png" width="800">
 </picture>
 
-Coming soon to the Chrome Web Store · [Privacy policy](PRIVACY.md) · [中文说明](README.zh-CN.md)
+[Available on the Chrome Web Store](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi) · [Privacy policy](PRIVACY.md) · [中文说明](README.zh-CN.md)
 
 ## Why Perch
 
@@ -34,9 +34,9 @@ Coming soon to the Chrome Web Store · [Privacy policy](PRIVACY.md) · [中文�
 
 ## Install
 
-Perch is coming soon to the Chrome Web Store. Requires Chrome 128 or later.
+Install Perch from the [Chrome Web Store](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi). Requires Chrome 128 or later.
 
-While Perch is in review, you can load it by hand from this repository:
+Prefer to load it by hand? Download it from this repo:
 
 1. On this repository's page, click **Code**, then **Download ZIP**, and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
