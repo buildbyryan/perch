@@ -4,10 +4,7 @@
 
 Arc stops working on December 22, 2026. Perch is for people who want to keep Arc's sidebar without leaving Chrome. On a Mac it finds Arc's data by itself and imports your spaces, pinned tabs, favorites, folders and today's tabs, and you can undo the import.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sidebar-dark.png">
-  <img alt="Perch in Chrome: the sidebar floating over the left edge of a web page, with favorites, a space's pinned tabs and folder, and its open tabs" src="docs/images/sidebar-light.png" width="800">
-</picture>
+<img alt="Animated demo: the mouse moves to the left edge of the page and Perch's sidebar slides out over it; clicking a tab in the sidebar switches the page, and the sidebar tucks away when the mouse moves off" src="docs/images/demo.gif" width="800">
 
 [Available on the Chrome Web Store](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi) · [Privacy policy](PRIVACY.md) · [中文说明](README.zh-CN.md)
 
@@ -19,7 +16,7 @@ Arc stops working on December 22, 2026. Perch is for people who want to keep Arc
 
 ## What you get
 
-- The sidebar slides out when you need it. Move your mouse to the left edge of the web page and pause; the sidebar slides out over the page and slides back when you move away. Pressing Esc or clicking the page also puts it away. Click the button at the top of the sidebar, or the Perch icon in the toolbar, to keep it open on every page; click it again to let it hide when the mouse leaves. Full-screen pages hide it.
+- The sidebar slides out when you need it. Move your mouse to the left edge of the web page and pause; the sidebar slides out over the page and slides back when you move away. Pressing Esc or clicking the page also puts it away. Click the button at the top of the sidebar, or the Perch icon in the toolbar, to keep it open on every page; click it again to let it hide when the mouse leaves. It hides when something on the page goes full screen, like a video.
 - Each space has its own name, color, emoji, pinned tabs and open tabs. Switch by clicking the dots at the bottom, or swipe left and right with two fingers on the trackpad. Spaces use Chrome's tab groups, so Chrome's own tab strip stays in step: the current space is expanded, the others are collapsed.
 - Favorites are a grid of icons at the top, shared by all spaces.
 - Pinned tabs remember their address. Drag a tab into the pinned area and it stays there. Wander off to other pages and one click takes it back to the address you pinned. If a pinned tab or favorite in the background is asleep, was restored after a restart and not opened yet, or hasn't been used for 12 hours, clicking it opens its pinned address again, so it doesn't get stuck on an expired sign-in page. The tab you're looking at is never reloaded. Pinned tabs can be grouped into folders.
@@ -31,6 +28,11 @@ Arc stops working on December 22, 2026. Perch is for people who want to keep Arc
 - Importing from Arc brings in spaces, favorites, pinned tabs, folders, space colors and emoji, and opens the tabs you had in Arc today. Your previous setup is backed up first: undo right after importing, or revert to it later from the sidebar's settings menu.
 - Mark a space or folder as "Don't keep history" and pages opened there are removed from your browsing history.
 - Light and dark mode, English and Simplified Chinese.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sidebar-dark.png">
+  <img alt="Perch in Chrome: the sidebar floating over the left edge of a web page, with favorites, a space's pinned tabs and folder, and its open tabs" src="docs/images/sidebar-light.png" width="800">
+</picture>
 
 ## Install
 
@@ -50,6 +52,8 @@ A copy loaded this way doesn't update by itself. The hand-loaded copy and the st
 - Press ⌥T on a Mac, or Alt+T on other systems, to open the command bar.
 
 The command bar shortcut can be changed at `chrome://extensions/shortcuts`. If another extension already uses that key, Chrome leaves Perch's shortcut empty; set one there.
+
+**Recommended on a Mac:** put Chrome in full screen (View > Enter Full Screen), then open the View menu again and uncheck Always Show Toolbar in Full Screen. The tabs and address bar stay hidden until you move the mouse to the top of the screen, so the page and Perch get the whole screen. This is a Chrome setting, not part of Perch.
 
 ## Importing from Arc (Mac)
 

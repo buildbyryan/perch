@@ -4,10 +4,7 @@
 
 Arc 将在 2026 年 12 月 22 日停止运行。Perch 给想留在 Chrome、又舍不得 Arc 侧边栏的人用。在 Mac 上，它会自己找到 Arc 的数据，把空间、固定项、收藏、文件夹和今天开着的标签页一起导入，导入后还能撤销。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sidebar-dark-zh.png">
-  <img alt="Chrome 里的 Perch：侧边栏浮在网页左边，有收藏、一个空间的固定项和文件夹、开着的标签页" src="docs/images/sidebar-light-zh.png" width="800">
-</picture>
+<img alt="动画演示：鼠标移到网页最左边，Perch 的侧边栏盖在网页上滑出来；点侧边栏里的一个标签页就切过去，鼠标移开后侧边栏收回去" src="docs/images/demo-zh.gif" width="800">
 
 [已上架 Chrome 应用商店](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi) · [隐私政策](PRIVACY.zh-CN.md) · [English](README.md)
 
@@ -19,7 +16,7 @@ Arc 将在 2026 年 12 月 22 日停止运行。Perch 给想留在 Chrome、又�
 
 ## 有什么
 
-- 侧边栏要用时才滑出来。鼠标移到网页的最左边停一下，侧边栏从网页上方滑出来，移开就收回去，按 Esc 或点网页也会收起。点侧边栏顶上的按钮或工具栏上的 Perch 图标，可以让它在所有网页上一直开着；再点一次，恢复成鼠标移开就收起。网页全屏时它会藏起来。
+- 侧边栏要用时才滑出来。鼠标移到网页的最左边停一下，侧边栏从网页上方滑出来，移开就收回去，按 Esc 或点网页也会收起。点侧边栏顶上的按钮或工具栏上的 Perch 图标，可以让它在所有网页上一直开着；再点一次，恢复成鼠标移开就收起。网页里的内容全屏时（比如视频），它会藏起来。
 - 每个空间有自己的名字、颜色、emoji、固定项和开着的标签页。点底部的圆点切换，或者在触控板上两指左右滑。空间用的是 Chrome 的标签页分组，Chrome 自己的标签栏跟着变：当前空间的分组展开，其他的折叠。
 - 收藏是最上面一格一格的图标，所有空间共用。
 - 固定项记得自己的网址。把标签页拖进固定区就一直在。逛到别的网页去了，点一下就回到固定时的网址。后台的固定项和收藏正在休眠、重启 Chrome 后还没点开过、或者 12 小时没用过，点它会重新打开固定的网址，不会卡在登录过期的页面上；你正在看的那个不会被刷新。固定项可以放进文件夹。
@@ -31,6 +28,11 @@ Arc 将在 2026 年 12 月 22 日停止运行。Perch 给想留在 Chrome、又�
 - 从 Arc 导入时，空间、收藏、固定项、文件夹、空间颜色和 emoji 一起导入，Arc 里今天开着的标签页也会打开。导入前先备份现在的样子：导入后可以马上撤销，以后也可以在侧边栏的设置菜单里恢复。
 - 把一个空间或文件夹设成“不记录历史”，在里面打开的网页会从浏览记录里删掉。
 - 亮色和暗色，简体中文和英文。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sidebar-dark-zh.png">
+  <img alt="Chrome 里的 Perch：侧边栏浮在网页左边，有收藏、一个空间的固定项和文件夹、开着的标签页" src="docs/images/sidebar-light-zh.png" width="800">
+</picture>
 
 ## 安装
 
@@ -50,6 +52,8 @@ Arc 将在 2026 年 12 月 22 日停止运行。Perch 给想留在 Chrome、又�
 - 在 Mac 上按 ⌥T（其他系统是 Alt+T），打开命令栏。
 
 命令栏的快捷键可以在 `chrome://extensions/shortcuts` 改。如果这个键已经被别的扩展占了，Chrome 会让 Perch 的那个快捷键空着，到那里设一个就行。
+
+**Mac 上推荐这样设置：** 先让 Chrome 全屏（“显示”菜单里的“进入全屏幕”），再在同一个菜单里取消勾选“在全屏模式下始终显示工具栏”。标签栏和地址栏会收起来，鼠标移到屏幕最上面才出现，整块屏幕都留给网页和 Perch。这是 Chrome 自己的设置，不是 Perch 的功能。
 
 ## 从 Arc 导入（Mac）
 
