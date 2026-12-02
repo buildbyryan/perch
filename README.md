@@ -113,3 +113,5 @@ Perch is a fork of the open-source project [winzipsdo/sidearc](https://github.co
 Released under the [MIT License](LICENSE). The original code from winzipsdo/sidearc is Copyright (c) 2026 Neal Zheng; Perch's additions are Copyright (c) 2026 buildbyryan.
 
 Arc is a trademark of The Browser Company. Perch is an independent project and is not affiliated with or endorsed by The Browser Company or Google.
+
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
