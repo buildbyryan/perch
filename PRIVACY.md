@@ -1,8 +1,8 @@
 # Perch Privacy Policy
 
-Effective date: November 24, 2026
+Effective date: December 20, 2026
 
-Perch stores your data on your computer and has no server of its own. Spaces use Chrome's tab groups. If you sync tabs in Chrome, Chrome syncs those groups as it normally does. Perch uploads none of your data, and has no analytics, ads or remote code.
+Perch stores your data on your computer and has no server of its own. Perch uses Chrome’s tab groups for spaces. Starting with version 0.1.2, automatic grouping by space starts when you have two or more spaces. If you sync tabs in Chrome, Chrome syncs those groups as it normally does. Perch uploads none of your data, and has no analytics, ads or remote code.
 
 Perch is a Chrome extension that adds a vertical sidebar organized into spaces. The sidebar slides out over the left edge of the web pages you visit. This policy explains what Perch reads, what it stores and where, and what leaves your computer. Perch's source code is public, so anyone can check these statements.
 
@@ -29,7 +29,7 @@ To show the sidebar on the left edge of the page you're looking at, Perch runs a
 
 It does not read the text on the page or anything you type, does not change the page's own content or layout, and sends none of your data anywhere. The mouse position and keys it notices are used on the spot and are not saved.
 
-The sidebar shown in the page is Perch's own page. Before it shows anything, it checks a one-time token handed over by Perch's script in the same tab, so other websites can't embed it and use it. It also ignores clicks while anything covers it or makes it transparent.
+The sidebar shown in the page is Perch's own page. Before it shows anything, it checks a one-time token handed over by Perch's script in the same tab, so other websites can't embed it and use it. It blocks clicks when it detects that the sidebar is covered or transparent. If an overlay flickers rapidly, some repeated clicks may still reach the sidebar.
 
 ### Importing from Arc
 
@@ -41,26 +41,29 @@ Importing from the Arc browser is optional and only happens when you start it.
 - That switch technically lets extensions read any local file; Perch reads only what is listed here. While the switch is on, the sidebar also slides out on local files you open in Chrome. Your Mac may ask whether Google Chrome may access data from other apps; that prompt comes from macOS, not from Perch.
 - Otherwise, Perch reads only the Arc sidebar file you choose yourself in a file picker.
 
-Perch only reads these files, never changes them and uploads nothing. The tabs you had open in Arc today are opened in Chrome as normal tabs, so those websites are contacted when the tabs are created; Perch then puts them to sleep until you click them. Each extension in the list has an "Install" button that opens its page on the Chrome Web Store (chromewebstore.google.com) when you click it.
+Perch only reads these files, never changes them and uploads nothing. The tabs you had open in Arc today are opened in Chrome as normal tabs, so those websites are contacted when the tabs are created; Perch then tries to put them to sleep. Some tabs may continue loading. Each extension in the list has an "Install" button that opens its page on the Chrome Web Store (chromewebstore.google.com) when you click it.
 
 ## What Perch stores, and where
 
 Everything Perch stores is in the extension's storage inside your Chrome profile on this computer. Perch does not use Chrome's sync storage.
 
-- Your spaces, favorites, pinned tabs, folders and settings (including the icons imported from Arc).
-- A list of your open tabs (address, space, position, and how they relate to each other and to your favorites and pinned tabs), so that after Chrome restarts Perch can match the restored tabs to your spaces again, or offer to reopen them. Tabs in Incognito windows are not included.
-- A list of tabs Perch closed because you hadn't viewed them for a while, with their address, title, icon address and space, so you can reopen them. At most 200 entries are kept; older ones are dropped. Tabs in Incognito windows and in "Don't keep history" spaces and folders are never closed this way, so they are never in this list.
-- A snapshot of how the sidebar last looked (which includes the titles and icons of tabs shown in it), and its background color, so it appears instantly when it slides out.
-- Bookkeeping about open tabs (which space a tab belongs to, which tab it was opened from), the sidebar's scroll position, and one-time security tokens that expire after a minute. These are cleared when you quit Chrome.
+- Your spaces, favorites, pinned tabs, folders and settings (including the icons imported from Arc). Perch remembers whether pinned tabs are collapsed in each space.
+- A list of your open tabs (address, space, position, any name you gave them, when you last viewed them and when they went to sleep, and how they relate to each other and to your favorites and pinned tabs), so that after Chrome restarts Perch can match the restored tabs to your spaces again, or offer to reopen them. Starting with version 0.1.2, this list also records the tab group’s name, color and associated space, whether Perch created the group and whether you took the tab out of a group. Tabs in Incognito windows are not included.
+- A list of tabs Perch closed because you hadn't viewed them for a while, with their address, title, icon address and space, so you can reopen them. At most 200 entries are kept; older ones are dropped. Starting with version 0.1.2, this list also records whether you had taken a tab out of a tab group. Tabs in Incognito windows and in "Don't keep history" spaces and folders are never closed this way, so they are never in this list.
+- A snapshot of how the sidebar last looked (which includes the titles and icons of tabs shown in it), and its background color, so it appears instantly when it slides out. Starting with version 0.1.2, Perch includes the pinned area’s expanded or collapsed state in this snapshot and skips the snapshot in Incognito windows.
+- Records used while Chrome is running: which space each open tab belongs to, which tab it was opened from, any name you gave it, when you last viewed it and when it went to sleep, the last few tabs you left in each window, a copy of the list of open tabs above, the sidebar's scroll position, and one-time security tokens that expire after a minute. Starting with version 0.1.2, this also records whether you took a tab out of a tab group. These are cleared when you quit Chrome; the list of open tabs itself stays on your computer.
+- Starting with version 0.1.2, when you close a tab you had taken out of a tab group, Perch keeps one record: a checksum computed from its address (not the address itself) and its space, so it can return to the same space if you reopen it. At most 50 are kept, and they are cleared when you quit Chrome. Tabs in Incognito windows and "Don't keep history" spaces and folders are not recorded, except for the cases described below.
+- A page opened in a new tab from a pinned tab in a "Don't keep history" folder is a regular tab outside that folder. Unless its space is also set to "Don't keep history", it remains in your browsing history. If Perch later closes it because you have not viewed it for a while, it may also appear in the recently closed list.
+- Starting with version 0.1.2, Perch may retain a record in one rare case. This can happen if you import a space from Arc, set that space to "Don't keep history", take tabs out of their groups and then undo the import. The record contains a checksum derived from the address, not the address itself, and is cleared when Chrome quits.
 - The time you last clicked in the sidebar on a web page, so it stays visible when that click opens or switches tabs. This contains nothing from the web page.
 - Perch remembers whether you turned on Keep open. This setting is stored only on your device.
-- If you import from Arc: a backup of your previous Perch setup, so you can undo the import or go back to it later from the sidebar's settings menu ("Revert Arc import…").
+- If you import from Arc: a backup of your Perch sidebar, so you can restore it later. This backup doesn’t restore your previous Chrome tab groups or tab order.
 
 ## What leaves your computer
 
-None of your data is sent to Perch or to anyone else. Perch has no account, no tracking, and runs no remote code.
+Perch has no server of its own and doesn’t send your browsing data to its developer. Perch has no account, no tracking, and runs no remote code.
 
-The only network requests Perch makes on its own are for website icons. For a tab that is open, and for archived and recently closed tabs, the row uses the icon address the website specifies and loads the icon from that address, the same address Chrome's tab strip uses. Favorites and pinned tabs that aren't open, and history results, use icons already on your computer: the icons brought over from Arc, or the website icons Chrome has already saved. If neither has one, a generic icon is shown until you open the site once. Perch makes no request to those websites or to any icon service for them.
+The only network requests Perch makes on its own are for website icons. For open, archived and recently closed tabs, Perch may load an icon from the address the site provided to Chrome. The server hosting the icon can receive that request. Favorites and pinned tabs that aren't open, and history results, use icons already on your computer: the icons brought over from Arc, or the website icons Chrome has already saved. Starting with version 0.1.2, the sidebar can also check Chrome’s local cache for the site’s home page icon when showing a favorite or pinned tab. If no icon is available, it shows a generic icon. These local lookups don’t send requests to websites or icon services.
 
 Everything else goes through Chrome in the ordinary way, as it would without Perch:
 
