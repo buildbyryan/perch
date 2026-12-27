@@ -39,8 +39,10 @@ async function doSweep() {
   // 只算还在的收藏、固定项的绑定:撤销导入、恢复到导入之前以后,被拿掉的项的绑定记录还在(撤销时要靠它接回去),和 groups.js 一样过滤
   const itemIds = new Set([...state.favorites, ...state.spaces.flatMap(pinnedItems)].map((i) => i.id));
   const bound = new Set(Object.entries(session).filter(([k]) => hasPrefix(k, PREFIX.bind) && itemIds.has(k.slice(2))).map(([, v]) => v));
-  // 不是空间的标签页分组(用户自己建的、别的扩展建的)不归本扩展管,里面的标签页不归档
-  const spaceGroups = new Set(Object.keys(session).filter((k) => hasPrefix(k, PREFIX.group)).map((k) => +k.slice(2)));
+  // 不是空间的标签页分组(用户自己建的、别的扩展建的)不归本扩展管,里面的标签页不归档。
+  // 算空间的:记着一个还在的空间,或者空间没了、但确认是后台建的(和 groups.js 一样)
+  const spaceIds = new Set(state.spaces.map((s) => s.id));
+  const spaceGroups = new Set(Object.keys(session).filter((k) => hasPrefix(k, PREFIX.group) && (spaceIds.has(session[k]) || (session[k] && session[KEY.made(k.slice(2))]))).map((k) => +k.slice(2)));
   const foreign = (t) => t.groupId !== -1 && !spaceGroups.has(t.groupId);
   // 「不记录历史」的空间,和「不记录历史」的文件夹里固定项绑定的标签页:归档会把网址、标题存下来,不归档
   const privateSpaces = new Set(state.spaces.filter((s) => s.noHistory).map((s) => s.id));
@@ -58,7 +60,7 @@ async function doSweep() {
   if (detach.length) await chrome.storage.session.remove(detach);
   // 记录用真实的时间(和 Chrome「最近关闭」里的时间对得上)
   const at = Date.now();
-  const entries = due.map((t) => ({ url: t.url || t.pendingUrl, title: session[KEY.hint(t.id)] ?? t.title, icon: t.favIconUrl, spaceId: session[KEY.space(t.id)], windowId: t.windowId, at }));
+  const entries = due.map((t) => ({ url: t.url || t.pendingUrl, title: session[KEY.hint(t.id)] ?? t.title, icon: t.favIconUrl, spaceId: session[KEY.space(t.id)], windowId: t.windowId, at, loose: session[KEY.loose(t.id)] }));
   await chrome.storage.local.set({ [ARCHIVE]: [...entries, ...(stored[ARCHIVE] ?? [])].slice(0, MAX) });
   await chrome.tabs.remove([...ids]).catch(() => {});
   // 告诉各窗口的侧边栏:弹一条可以撤销的提示
@@ -86,6 +88,8 @@ export async function reopenArchive(at, windowId) {
   for (const a of list.filter((x) => x.at === at && x.windowId === windowId)) {
     const tab = await chrome.tabs.create({ url: a.url, windowId, active: false }).catch(() => null);
     if (!tab) break;
+    // 归档前就是从分组里拿出来的:先记上,后台才不会把它归进分组
+    if (a.loose) await chrome.storage.session.set({ [KEY.loose(tab.id)]: 1 });
     opened.push({ tabId: tab.id, spaceId: a.spaceId });
     const now = (await chrome.storage.local.get(ARCHIVE))[ARCHIVE] ?? [];
     const i = now.findIndex((x) => x.at === a.at && x.url === a.url && x.windowId === a.windowId);

@@ -117,6 +117,8 @@ function edge(el, dir) {
 const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 export function bindKeys() {
+  // Tab 让折叠按钮获得真实焦点时,回车应该按这个按钮,不能再打开之前选中的收藏。
+  $('#pins-toggle-area').addEventListener('focus', hideCursor);
   document.addEventListener('keydown', (e) => {
     if (e.target.closest?.('input, textarea, dialog') || $('#dlg').open) return;
     // 展开搜索:/ 或 ⌘F / Ctrl+F

@@ -1,5 +1,6 @@
 // 对空间的操作:切换、新建、编辑、删除、开关「不记录历史」。
 
+import { h } from './dom.js';
 import { t } from './i18n.js';
 import { pinnedItems } from './logic.js';
 import { KEY } from './protocol.js';
@@ -31,8 +32,11 @@ export function focusSpace(id, focusTabId) {
 }
 
 export async function addSpace() {
-  const out = await ask(t('newSpaceTitle'), [{ key: 'name', label: t('name'), value: '' }], COLORS[state.spaces.length % COLORS.length]);
+  const grouping = state.spaces.length === 1;
+  const body = grouping && h('p', { class: 'arc-guide grouping-notice' }, t('spaceGroupingNotice'));
+  const out = await ask(t('newSpaceTitle'), [{ key: 'name', label: t('name'), value: '' }], COLORS[state.spaces.length % COLORS.length], t('save'), { body });
   if (!out) return;
+  if (!grouping && state.spaces.length === 1) return toast(t('spacesChanged'));
   const space = { id: uid(), name: out.name, color: out.color, pinned: [] };
   state.spaces.push(space);
   state.activeSpaceId = space.id;

@@ -4,7 +4,7 @@
 
 import { $, h, icon, setNoticeNow } from './dom.js';
 import { t } from './i18n.js';
-import { LAST_TAKEN } from './protocol.js';
+import { KEY, LAST_TAKEN } from './protocol.js';
 import { forgetListPositions, render, schedule } from './render.js';
 import { bind, findItem, replaceTabId, setBind, setRenderHeld, setTabAlias, setTabParent, setTabSpace, state, windowId } from './store.js';
 import { createTab } from './tabs.js';
@@ -75,6 +75,8 @@ export async function restoreLastSession() {
       const tab = await createTab({ windowId, url, active: false }).catch(() => null);
       if (!tab) continue;
       made[pos] = tab.id;
+      // 上次就是从分组里拿出来的:先记上,后台才不会把它归进分组
+      if (e.l) await chrome.storage.session.set({ [KEY.loose(tab.id)]: 1 });
       await setTabSpace(tab.id, state.spaces.some((x) => x.id === e.s) ? e.s : state.activeSpaceId);
       if (e.a) await setTabAlias(tab.id, e.a);
       for (const itemId of e.b ?? []) if (findItem(itemId) && !bind.has(itemId)) await setBind(itemId, tab.id);

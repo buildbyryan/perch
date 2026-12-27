@@ -3,7 +3,7 @@
   "name": "Perch: Arc-style Sidebar with Spaces & Vertical Tabs",
   "description": "__MSG_description__",
   "default_locale": "en",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "minimum_chrome_version": "128",
   "permissions": [
     "tabs",

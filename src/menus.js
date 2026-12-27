@@ -10,6 +10,7 @@ import { closeTab, closeWithUndo, discardTabs, editTabAlias, moveTabToSpace, tog
 import { $, faviconFor, h, icon } from './dom.js';
 import { formatDuration, LANGS, langPref, setLangPref, t } from './i18n.js';
 import { lastSessionCount, restoreLastSession } from './restore.js';
+import { KEY } from './protocol.js';
 import { copyText, hideMenu, openSearch, showMenu } from './ui.js';
 import { hasArcBackup, openArcImport, restoreBeforeArcImport } from './arcimport.js';
 
@@ -229,6 +230,8 @@ export function settingsMenu(e) {
 // 重新打开归档的标签页:放回它原来的空间(空间还在的话),并从归档里拿掉这一条(同一次归档了两个同网址的,只拿掉一条)
 export async function reopenArchived(entry) {
   const tab = await chrome.tabs.create({ url: entry.url, windowId });
+  // 归档前就是从分组里拿出来的:先记上,后台才不会把它归进分组
+  if (entry.loose) await chrome.storage.session.set({ [KEY.loose(tab.id)]: 1 });
   if (state.spaces.some((s) => s.id === entry.spaceId)) await setTabSpace(tab.id, entry.spaceId);
   const { archive = [] } = await chrome.storage.local.get('archive');
   const i = archive.findIndex((a) => a.url === entry.url && a.at === entry.at);

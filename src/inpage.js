@@ -45,6 +45,8 @@ export function handshake() {
 //    看不见时拦掉所有点击类的事件,刚变成看得见后 300 毫秒内也不响应(防止先藏着、等用户要点的瞬间再露出来)
 // 3. 可见性追踪报得晚(盖上后 70–100 毫秒才报),还偶尔整个漏掉一次 250 毫秒的盖住:外面(content script)一看到网页的顶层有动静
 //    (popover 开关、全屏)就经专用通道说一声,这里也重新等 300 毫秒。网页一直闪盖子时那一条就一直点不动
+// 4. 外面听不到的盖子(比如 closed shadow 里的)一闪一闪时连点,可见性追踪报得少、手里的结果是旧的:开着时每 0.1 秒主动要一次新结果,
+//    要了没及时拿到就当作看不见(见 REFRESH、LATE)。这只是减轻,快速连点时仍有一部分放进来
 // 被嵌在网页里时一开始就装上(握手之前什么都不接受);不是嵌在网页里的那一份(比如测试时当标签页打开的)不装
 const POINTER_EVENTS = ['pointerdown', 'mousedown', 'click', 'auxclick', 'contextmenu', 'dblclick', 'dragstart'];
 const KEY_EVENTS = ['keydown', 'keypress', 'keyup'];
@@ -54,21 +56,48 @@ let visible = false;
 let visibleAt = 0;
 // 从现在起重新等 300 毫秒才接受点击(只往后推,不往前拉)。可见性变化、大小或屏幕倍数变化、外面说顶层有动静都走这里
 const settle = () => (visibleAt = Math.max(visibleAt, performance.now()));
-// 点击那一刻再核一次大小:和上次记下的不一样(resize 事件还没到),当场重新等
+// 点击那一刻再核一次大小:和记下的不一样(resize 事件还没到,或者变了却没有通知),只拦、不记,重新等;
+// 这时没有在等的确认就请外面确认一次(见 watchVisibility)。新大小只在收到外面的回话时记,点击时不记:
+// 点击时记的话,第一下被拦以后 0.3 秒的第二下就放行,不管新大小有没有真画到屏幕上
 let size = '';
 const sizeNow = () => `${devicePixelRatio} ${innerWidth} ${innerHeight}`;
-const sizeChanged = () => {
-  const now = sizeNow();
-  if (now === size) return false;
-  size = now;
-  return true;
-};
-// 请外面确认“新大小已经画出来”(见 watchVisibility):第几次请求、请求时的大小。只认最新那次的回话,记的是请求时的大小
+// 请外面确认“新大小已经画出来”(见 watchVisibility):第几次请求、请求时的大小、处理过回话的是第几次、发请求的办法(装上以后才有)。
+// 只认最新那次的回话,记的是请求时的大小。sizeAsk 和 sizeDone 不一样就是还在等;在等的是现在这个大小,点击时不再发
 let sizeAsk = 0;
 let sizeAsked = '';
+let sizeDone = 0;
+let askSize = null;
+// 大小对得上、但还有没回来的确认,也拦:网页能让这里先变大小、再变回记下的那个大小,自己卡住不画
+// (屏幕上停在变过的那一帧),只比大小的话 300 毫秒后就放行
 export const pointerOk = () => {
-  if (sizeChanged()) settle();
-  return granted && visible && performance.now() - visibleAt >= SETTLE;
+  const now0 = sizeNow();
+  if (now0 !== size || sizeAsk !== sizeDone) {
+    settle();
+    if (askSize && now0 !== size && (sizeAsk === sizeDone || sizeAsked !== now0)) askSize();
+    return false;
+  }
+  if (late()) settle();
+  const now = performance.now();
+  return granted && visible && now - visibleAt >= SETTLE && now - freshAt <= FRESH;
+};
+// 可见性结果要是新的:网页让盖子一闪一闪时连点,可见性追踪的回调跟不上、报得少,手里那个“看得见”可能是盖上之前的
+// (无界面实测:连点期间盖着的那一段里一条新结果都没有,揭开后才又有,手里一直是盖上之前的“看得见”)。所以开着时:
+// - 每 0.1 秒主动要一次新结果(见 watchVisibility 的 refresh)
+// - 要了以后 LATE 毫秒还没拿到新结果,当作刚才看不见:重新等 300 毫秒,直到拿到为止(定时要结果时、点击时都查)。
+//   平时要了以后几十毫秒内就拿到
+// - 手里的结果超过 FRESH 毫秒没更新也先拦住点击(定时器停了、被放慢时兜底)
+const REFRESH = 100;
+const LATE = 60;
+const FRESH = 250;
+let freshAt = -Infinity;
+let askedAt = -Infinity;
+const late = () => freshAt < askedAt && performance.now() - askedAt > LATE;
+let refresh = null;
+let refreshTimer = 0;
+const watchFresh = () => {
+  clearInterval(refreshTimer);
+  refreshTimer = granted && refresh ? setInterval(refresh, REFRESH) : 0;
+  if (refreshTimer) refresh();
 };
 export function installGuard() {
   if (!INPAGE) return;
@@ -103,6 +132,28 @@ function watchVisibility(askPainted) {
     { trackVisibility: true, delay: 100 }
   );
   io.observe(document.documentElement);
+  // 主动要新结果用另一个观察(probe),不碰上面那个:对同一个观察反复取消、重新观察,网页每 100 毫秒盖揭一次时放进的反而变多
+  // (无界面实测:不主动要时 700 下放进 1 下,这样做放进 154 下)。probe 的结果只拿来看“要了有没有及时拿到”:
+  // 拿到就记下时间(freshAt),报看不见就重新等 300 毫秒(只会更严),报看得见不改 visible(看得见只认上面那个)
+  const takeProbe = (entries) => {
+    for (const e of entries) {
+      if (e.target !== (modal ?? document.documentElement)) continue;
+      freshAt = Math.max(freshAt, e.time);
+      if (!e.isVisible) settle();
+    }
+  };
+  const probe = new IntersectionObserver(takeProbe, { trackVisibility: true, delay: 100 });
+  // 主动要一次:先收下排队还没报的,再整个断开、重新观察看的那个对象,浏览器就会在下一帧重新算一次、报上来
+  refresh = () => {
+    takeProbe(probe.takeRecords());
+    if (late()) settle();
+    // 上一次要的已经拿到了才从现在算起;没拿到就接着从上一次算,迟到的时间一直累计
+    if (freshAt >= askedAt) askedAt = performance.now();
+    probe.disconnect();
+    probe.observe(modal ?? document.documentElement);
+  };
+  // 标签页在后台时定时器被放慢(最多一秒一次):切回来马上要一次,不等下一次定时
+  document.addEventListener('visibilitychange', () => !document.hidden && refreshTimer && refresh());
   // 对话框开关:看 open 属性(showModal、close、Esc、form method=dialog 提交都会改它),再用 :modal 认出开着的模态对话框
   const syncModal = () => {
     const now = document.querySelector('dialog:modal');
@@ -125,23 +176,26 @@ function watchVisibility(askPainted) {
   // 大小变了也重新等 300 毫秒:网页改 html 的 zoom(插样式表、CSS 动画都行)会把这一条整个缩放,鼠标底下换成别的东西,
   // 可见性追踪不把缩放算作变形。这一页的 resize、屏幕倍数变化(zoom 会改这里的 devicePixelRatio)都算
   // 新的大小什么时候记下:收到变化时先不记,请外面(网页那一侧)等网页把下一帧画完再回一声(sized,见 initInpage 里的 port.onmessage),
-  // 收到回话才记,并从那一刻再等 300 毫秒。
-  // - 不记的话(以前只在点击那一刻记):变过大小以后的第一下点击总被当成“刚变了大小”吞掉,要点第二下(比如在维基百科上)
+  // 收到回话、这里再画完自己的下一帧才记,并从那一刻再等 300 毫秒。点击时大小对不上也只拦、不记,没在等就请外面确认一次(见 pointerOk)。
+  // - 只在点击那一刻记的话(最早的写法):变过大小以后的第一下点击总被当成“刚变了大小”吞掉,要点第二下(比如在维基百科上);
+  //   第二下放行时新大小也不一定画出来了
   // - 收到变化当场记的话:网页能让这里先收到新大小,自己卡住主线程、晚一点才把新画面显示出来,300 毫秒在用户看到新画面之前就等完了。
-  //   回话跑在网页的主线程上,跟着被卡住;回话到之前点击时大小对不上,当场重新等(和以前一样被吞)
+  //   回话跑在网页的主线程上,跟着被卡住;回话到之前点击一直拦(大小对不上、变回了记下的那个大小都一样,见 pointerOk)
   // - 回话要在那一帧画完以后才发(外面在 requestAnimationFrame 里再排一个任务):在 requestAnimationFrame 里就回的话,
   //   网页能在同一帧里、回话发出以后、画出之前卡住
   // - 回话带编号,只认最新那次请求的,记的是请求时的大小:不然旧请求的回话会把之后才变、还没画出来的大小记下
-  sizeChanged();
-  const onSize = () => (settle(), (sizeAsked = sizeNow()), askPainted(++sizeAsk));
-  addEventListener('resize', onSize);
+  // - 收到回话后再等这里自己的下一帧,那时编号还是最新的、大小还是请求时的才记:网页每一帧来回切缩放时,
+  //   这里的大小变化(resize)可能比回话晚到,等一帧让它先到;大小又变了就不记,按现在的大小马上再请求一次
+  size = sizeNow();
+  askSize = () => (settle(), (sizeAsked = sizeNow()), askPainted(++sizeAsk));
+  addEventListener('resize', askSize);
   let dpr = null;
   const watchDpr = () => {
     dpr?.removeEventListener('change', onDpr);
     dpr = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
     dpr.addEventListener('change', onDpr);
   };
-  const onDpr = () => (onSize(), watchDpr());
+  const onDpr = () => (askSize(), watchDpr());
   watchDpr();
 }
 
@@ -230,13 +284,26 @@ export function initInpage(session, port) {
     // (自己全屏再退出、挪宿主让 iframe 重新载入),平时靠可见性从看不见变成看得见来重新等;这里再兜一层,不靠那个时机
     if (e.data && 'open' in e.data) {
       if (e.data.open && !granted) settle();
+      const was = granted;
       granted = !!e.data.open;
+      // 开着期间每 0.1 秒主动要一次新的可见性结果,收着时停(见 watchFresh)
+      if (granted !== was) watchFresh();
     }
     if (e.data && 'pinned' in e.data) paintKeep(!!e.data.pinned);
     if (e.data?.cover) settle();
-    // 外面等网页画完下一帧才回的话:这时请求时的那个大小用户已经看得到了,记下它、从这一刻再等 300 毫秒(见 watchVisibility)。
-    // 现在的大小和请求时的不一样(又变了),点击时 pointerOk 会发现、照旧拦
-    if (e.data?.sized === sizeAsk && sizeAsk) (size = sizeAsked), settle();
+    // 外面等网页画完下一帧才回的话:这时请求时的那个大小用户已经看得到了。再等这里自己的下一帧,编号还是最新的、
+    // 大小还是请求时的,就记下它、从这一刻再等 300 毫秒(见 watchVisibility)。大小又变了就不记,按现在的大小马上再请求一次,
+    // 还算在等(在等的时候 pointerOk 一直拦,大小变回了记下的那个也一样)
+    if (e.data?.sized === sizeAsk && sizeAsk) {
+      const n = sizeAsk;
+      requestAnimationFrame(() => {
+        if (n !== sizeAsk) return;
+        if (sizeNow() !== sizeAsked) return askSize();
+        sizeDone = n;
+        size = sizeAsked;
+        settle();
+      });
+    }
   };
   // “一直开着”按钮:点一下请外面切换一次(只说“切一下”,不带要切成什么;外面只在开着时认)。
   // 点击照样受上面的防点击劫持管:滑出后 300 毫秒内、被盖住时这一下 click 在捕获阶段就被拦掉了,到不了这里

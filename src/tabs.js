@@ -136,8 +136,12 @@ export async function closeWithUndo(doomed, text) {
   if (!doomed.length) return;
   const ids = new Set(doomed.map((t) => t.id));
   const spaceId = state.activeSpaceId;
+  // 用户从分组里拿出来过的(后台记的,见 groups.js):撤销时也要接回去
+  const loose = await chrome.storage.session.get(doomed.map((t) => KEY.loose(t.id)));
+  // 在用户自己的分组里的(有分组,后台没记成空间的):撤销时 Chrome 重建的就是用户的分组
+  const spaceGroups = await chrome.storage.session.get(doomed.map((t) => KEY.group(t.groupId)));
   const saved = doomed
-    .map((t) => ({ id: t.id, url: t.url, index: t.index, active: t.active, alias: tabAlias.get(t.id), parent: tabParent.get(t.id) }))
+    .map((t) => ({ id: t.id, url: t.url, index: t.index, active: t.active, alias: tabAlias.get(t.id), parent: tabParent.get(t.id), loose: loose[KEY.loose(t.id)], foreign: t.groupId !== -1 && !spaceGroups[KEY.group(t.groupId)] }))
     .sort((a, b) => a.index - b.index);
   // 留下来的标签页如果挂在要关的父标签下,先脱离,免得被连带关闭
   const orphans = tabs.filter((t) => !ids.has(t.id) && ids.has(tabParent.get(t.id))).map((t) => ({ id: t.id, parent: tabParent.get(t.id) }));
@@ -147,14 +151,20 @@ export async function closeWithUndo(doomed, text) {
   pushUndo(text, () => reopenTabs(saved, orphans, spaceId));
 }
 
+let reopening = 0; // 正在做的撤销关闭有几个(连按几下 ⌘Z 会同时做)
 // 撤销关闭:优先用浏览器的「最近关闭」恢复(保留历史记录和页面状态),找不到的按网址重新打开
 async function reopenTabs(saved, orphans, spaceId) {
   // 恢复出来的是前台标签页,落进别的空间折叠着的分组时,Chrome 会先展开那个分组、把前台切到分组里别的标签页,再切到恢复出来的。
   // 以前侧边栏(跟着前台标签页)和后台(当成用户点开了分组)都会切到那个空间,最后又切回来,来回跳一下。
-  // 恢复期间两边都不跟,恢复完再按最后的前台标签页定。后台那边:一个一个恢复,每个给 400 毫秒,放回原位、接回关系再留 800 毫秒
+  // 恢复期间两边都不跟,恢复完再按最后的前台标签页定。后台那边:一个一个恢复,每个给 400 毫秒,放回原位、接回关系再留 800 毫秒;
+  // 实际快得多,都做完了再说一声,不等满
+  reopening++;
   setFollowHeld(true);
   await chrome.runtime.sendMessage({ [MSG.restoring]: 800 + saved.length * 400 }).catch(() => {});
-  const focus = await restoreTabs(saved, orphans, spaceId).finally(() => setFollowHeld(false));
+  const focus = await restoreTabs(saved, orphans, spaceId).finally(() => {
+    setFollowHeld(false);
+    if (--reopening === 0) return chrome.runtime.sendMessage({ [MSG.restored]: true }).catch(() => {});
+  });
   // 关掉的是前台标签页、它的空间又不是当前空间:跟过去(恢复时它已经是前台了,不会再有切换事件)
   if (focus != null) followSpace(focus);
   schedule();
@@ -178,6 +188,11 @@ async function restoreTabs(saved, orphans, spaceId) {
     tab ??= await createTab({ url: s.url, windowId, active: false, ...(backToIndex && { index: s.index }) }).catch(() => null);
     if (!tab) continue;
     idMap.set(s.id, tab.id);
+    // 原来在用户自己的分组里:Chrome 给它重建的分组马上记成用户的(g: 为空字符串),和空间同名也不会被后台认成空间的
+    if (s.foreign) {
+      const { groupId } = await chrome.tabs.get(tab.id).catch(() => ({ groupId: -1 }));
+      if (groupId !== -1 && !groupsBefore.has(groupId)) await chrome.storage.session.set({ [KEY.group(groupId)]: '' });
+    }
     if (s.active) focus = tab.id;
   }
   // 放回原来的位置(从前往后依次归位)
@@ -188,10 +203,13 @@ async function restoreTabs(saved, orphans, spaceId) {
   }
   // 它原来的分组已经没了(空间删了,或者关掉的是分组里最后一个)时,Chrome 恢复会照关掉时的样子再建一个同名分组把它放进去。
   // 空间删了或改了名时,后台认不出这个分组,当成别人的分组不管,标签栏里就多出一个孤零零的旧分组。
-  // 一律拿出来,由后台放进它所在空间的分组。恢复前就有的分组(比如别人的分组)不动
-  for (const id of idMap.values()) {
-    const tab = await chrome.tabs.get(id).catch(() => null);
-    if (tab && tab.groupId !== -1 && !groupsBefore.has(tab.groupId)) await chrome.tabs.ungroup(id).catch(() => {});
+  // 拿出来,由后台放进它所在空间的分组。恢复前就有的分组(比如别人的分组)不动。
+  // 原来在用户自己的分组里的不拿出来:新建的就是用户那个分组,拿出来就没了。
+  // 只有一个空间、而且还是原来那个时,后台不管分组(见 groups.js),也不拿
+  const keepGroup = backToIndex && state.spaces.length === 1;
+  for (const s of keepGroup ? [] : saved) {
+    const tab = !s.foreign && idMap.has(s.id) && (await chrome.tabs.get(idMap.get(s.id)).catch(() => null));
+    if (tab && tab.groupId !== -1 && !groupsBefore.has(tab.groupId)) await chrome.tabs.ungroup(tab.id).catch(() => {});
   }
   // 空间、别名、父子关系接回去
   const set = {};
@@ -201,6 +219,7 @@ async function restoreTabs(saved, orphans, spaceId) {
     set[KEY.space(id)] = sid;
     tabSpace.set(id, sid);
     if (s.alias) set[KEY.alias(id)] = s.alias;
+    if (s.loose) set[KEY.loose(id)] = 1;
     const parent = idMap.get(s.parent) ?? (tabs.some((t) => t.id === s.parent) ? s.parent : null);
     if (parent != null) set[KEY.parent(id)] = parent;
   }

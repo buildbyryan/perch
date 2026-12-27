@@ -4,8 +4,8 @@
 // 导入前把原来的状态存一份(chrome.storage.local 的 stateBeforeArcImport):看完对照表点了确定,提示条上可以马上撤销;
 // 以后也可以在设置菜单里「恢复到导入 Arc 之前」。
 
-import { arcCounts, isArcSidebar, isPristine as pristine, parseArc } from './arc.js';
-import { BACKUP_KEY, moveArc, moveReport, undoMove } from './arcmove.js';
+import { arcCounts, isArcSidebar, isPristine as pristine, parseArc, startsGrouping } from './arc.js';
+import { BACKUP_KEY, checkArcRollback, moveArc, moveReport, tabsStillInPlace, undoMove } from './arcmove.js';
 import { dropUnused, restoreIcons } from './arcicons.js';
 import { preview, report } from './arcreport.js';
 import { $, h, icon, setNoticeNow } from './dom.js';
@@ -108,9 +108,16 @@ export async function importArcText(text) {
     return toast(t('arcUnreadable'));
   }
   if (!parsed.spaces.length) return toast(t('arcNoSpaces'));
-  const go = await ask(t('arcImportTitle'), [], null, t('arcImportGo'), { body: ((b) => (requestAnimationFrame(() => b.classList.toggle('more', b.scrollHeight > b.clientHeight + 1)), b.addEventListener('scroll', () => b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 1)), b))(preview(arc)) });
+  const previewPristine = isPristine();
+  const grouping = startsGrouping(state, parsed);
+  const body = preview(arc, grouping);
+  const updateFade = () => body.classList.toggle('more', body.scrollTop + body.clientHeight < body.scrollHeight - 1);
+  requestAnimationFrame(updateFade);
+  body.addEventListener('scroll', updateFade);
+  const go = await ask(t('arcImportTitle'), [], null, t('arcImportGo'), { body });
   if (!go) return;
-  const done = await moveArc(parsed, { windowId });
+  const done = await moveArc(parsed, { windowId, previewPristine, groupingConfirmed: grouping });
+  if (!done) return toast(t('spacesChanged'));
   try {
     // 对照表的导入结果这一边,从存好的数据重新读出来数,不拿内存里刚拼好的东西
     const rows = await moveReport(arc, parsed, done);
@@ -123,29 +130,47 @@ export async function importArcText(text) {
   } finally {
     // 撤销的提示条等对照表关了再出:对话框开着时点不到它,8 秒一过就没了。对照表出错也照样能撤销。
     // 撤销导入就当没导入过:备份也退回这次导入之前的那份(没有就删掉),「恢复到导入之前」不会把撤销掉的导入又加回来
-    pushUndo(t('arcImported', { n: done.spaceIds.length }), () => undoMove(done, latestId), {});
+    pushUndo(t('arcImported', { n: done.spaceIds.length }), () => undoMove(done, latestId), {},
+      () => approveRollback('arcUndoImport', done.after, done.before, done.before));
   }
 }
 
-// 设置菜单里的「恢复到导入 Arc 之前」:把导入时存的那份写回去。导入之后的改动也一起没了,所以先问一句;
-// 备份在确认之后才读(确认框开着时别的窗口可能又导入了一次)。恢复本身也能撤销:所在空间没了的标签页会被归到当前空间,
-// 撤销时放回原来的空间。备份留着,不删
+async function approveRollback(action, applied, expectedBackup, target) {
+  const restore = action === 'arcRestore';
+  const result = await checkArcRollback((current, backup) => {
+    const grouping = current.spaces.length > 1 || (target ?? backup).spaces.length > 1;
+    const body = h('div', { class: 'arc-guide' }, h('p', {}, t(action + 'Body') + (grouping ? t('arcRollbackGrouping') : '')));
+    return ask(t(action + 'Confirm'), [], null, t(restore ? 'arcRestoreGo' : 'undo'), { body });
+  }, applied, expectedBackup);
+  if (result !== 'stale') return result;
+  toast(t('spacesChanged'));
+  return null;
+}
+
+// 设置菜单里的「恢复到导入 Arc 之前」只恢复侧栏，不关闭标签页。备份留着，可再撤销。
 export async function restoreBeforeArcImport() {
-  if (!(await ask(t('arcRestoreConfirm'), [], null, t('arcRestoreGo'), { body: h('div', { class: 'arc-guide' }, h('p', {}, t('arcRestoreBody'))) }))) return;
-  const { [BACKUP_KEY]: backup } = await chrome.storage.local.get(BACKUP_KEY);
-  if (!backup) return;
-  const now = structuredClone(state);
+  const approved = await approveRollback('arcRestore');
+  if (!approved) return;
+  const { state: now, [BACKUP_KEY]: backup } = approved;
   const kept = new Set(backup.spaces.map((s) => s.id));
-  const moved = [...tabSpace].filter(([, spaceId]) => !kept.has(spaceId));
+  // 恢复后，失去原空间的标签页归入备份的当前空间。只撤回这次归入，不覆盖后续的移动。
+  const moved = [];
+  for (const tab of await chrome.tabs.query({})) {
+    const from = tabSpace.get(tab.id);
+    if (from && !kept.has(from)) moved.push({
+      id: tab.id, windowId: tab.windowId, url: tab.pendingUrl || tab.url, from, spaceId: backup.activeSpaceId,
+    });
+  }
   await putBack(backup);
   // 从 Arc 带过来的图标不进备份:恢复以后没有哪一项用的网址,图标删掉(撤销这次恢复时放回去);还在用的留着
   const icons = dropUnused(state);
   pushUndo(t('arcRestored'), async () => {
-    await restoreIcons(await icons);
-    const open = new Set((await chrome.tabs.query({})).map((tab) => tab.id));
-    const back = moved.map(([tabId, spaceId]) => [latestId(tabId), spaceId]).filter(([tabId]) => open.has(tabId));
-    await putBack(now, () => Promise.all(back.map(([tabId, spaceId]) => setTabSpace(tabId, spaceId))));
-  }, {});
+    await putBack(now, async () => {
+      await restoreIcons(await icons);
+      const back = await tabsStillInPlace(moved, latestId);
+      await Promise.all(back.map(({ id, from }) => setTabSpace(id, from)));
+    });
+  }, {}, () => approveRollback('arcUndoRestore', backup, backup, now));
 }
 
 // 撤销导入、恢复到导入之前、撤销这次恢复都走这里。标签页所在的空间没了的,由别处归到当前空间。

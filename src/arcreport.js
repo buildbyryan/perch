@@ -3,10 +3,11 @@ import { h } from './dom.js';
 import { t } from './i18n.js';
 
 // 导入前给看的:每个空间几个固定项、几个文件夹,收藏几个
-export function preview(arc) {
+export function preview(arc, grouping) {
   return h(
     'div',
     { class: 'arc-table' },
+    grouping && h('p', { class: 'grouping-notice' }, t('arcGroupingNotice')),
     h('p', {}, t('arcPreviewLead', { spaces: arc.spaces.length, favs: arc.favorites })),
     h(
       'table',

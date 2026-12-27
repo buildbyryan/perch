@@ -15,6 +15,21 @@ const S = 16; // 比较用的大小:地球和图标都画成 16×16 再逐像素
 // 地址 → { ok(已经确认不是地球), tries(重取了几次), timer }
 const seen = new Map();
 let globe = null;
+// 只跟随这一张图片,不把备用网址写进 DOM、快照或存储。
+const alternatives = new WeakMap();
+export function setItemIcon(img, [first, ...rest]) {
+  alternatives.set(img, { rest });
+  img.src = first;
+}
+
+export function nextItemIcon(img) {
+  const entry = alternatives.get(img);
+  const next = entry?.rest.shift();
+  if (!next) return false;
+  if (img.src.startsWith(PREFIX)) entry.page = img.src;
+  img.src = next;
+  return true;
+}
 
 const draw = (src) => {
   const c = new OffscreenCanvas(S, S);
@@ -47,10 +62,18 @@ async function onLoad(e) {
   if (!src.startsWith(PREFIX) || src === GLOBE) return;
   const s = seen.get(src) ?? { ok: false, tries: 0, timer: 0 };
   seen.set(src, s);
-  if (s.ok) return;
+  if (s.ok && !alternatives.has(img)) return;
   const g = await globePixels();
-  if (!g || !img.isConnected || !img.naturalWidth) return;
-  if (!same(draw(img), g)) return void (s.ok = true);
+  if (!g || !img.isConnected || !img.naturalWidth || img.src !== src) return;
+  if (!same(draw(img), g)) {
+    s.ok = true;
+    s.tries = 0;
+    return;
+  }
+  // Chrome 返回地球也是成功的 load,不会有 error。先试本机同源首页缓存,
+  // 同时继续为原网址重取。曾经成功的图片也可能再次变成地球。
+  s.ok = false;
+  nextItemIcon(img);
   schedule(src);
 }
 
@@ -63,6 +86,7 @@ function schedule(src, delay) {
 async function retry(src) {
   const s = seen.get(src);
   s.timer = 0;
+  if (s.ok) return;
   // 后台标签页里的那一份:看得见了再取
   if (document.hidden) return void document.addEventListener('visibilitychange', () => schedule(src, 0), { once: true });
   s.tries++;
@@ -72,9 +96,16 @@ async function retry(src) {
     bmp.close();
     const g = await globePixels();
     if (g && !same(fresh, g)) {
-      s.ok = true;
       // 页面上用这个地址的图片换成新建的(原来那个元素一直画着地球)
-      for (const img of document.querySelectorAll('img')) if (img.src === src) img.replaceWith(img.cloneNode());
+      for (const img of document.querySelectorAll('img')) {
+        const entry = alternatives.get(img);
+        if (img.src !== src && entry?.page !== src) continue;
+        const freshImg = img.cloneNode();
+        // 首页先恢复时仍保留原网址的关联，原网址恢复时再切回它。
+        if (entry?.page === src) setItemIcon(freshImg, [src, img.src]);
+        else if (entry) alternatives.set(freshImg, entry);
+        img.replaceWith(freshImg);
+      }
       return;
     }
   } catch {}

@@ -5,9 +5,9 @@
 // 找不到、不想开开关、不是 Mac:自己选文件(Mac 上先说文件在哪、要按 ⌘⇧G)。Perch 已经用过一阵的,先给预览再搬。
 // 这一页自己也放了网页左边的那一条(welcome.html 加载了 inpage.js),用户在这一页上就能试
 
-import { arcCounts, isArcSidebar, isPristine, parseArc } from './arc.js';
+import { arcCounts, isArcSidebar, isPristine, parseArc, startsGrouping } from './arc.js';
 import { arcExtensions, fileAccess, findArc, isMac } from './arcfind.js';
-import { moveArc, moveReport, undoMove } from './arcmove.js';
+import { checkArcRollback, moveArc, moveReport, readArcSnapshot, undoMove } from './arcmove.js';
 import { preview, report } from './arcreport.js';
 import { h } from './dom.js';
 import { applyStaticText, setLangPref, t } from './i18n.js';
@@ -175,12 +175,15 @@ async function moveText(text, home) {
   }
   if (!parsed.spaces.length) return failed(t('arcNoSpaces'));
   const { state } = await chrome.storage.local.get('state');
-  if (!isPristine(state)) {
-    $('#confirm-table').replaceChildren(preview(arc));
-    $('#confirm-go').onclick = () => run(parsed, arc, home);
+  const previewPristine = isPristine(state);
+  const grouping = startsGrouping(state, parsed);
+  if (grouping || !previewPristine) {
+    $('#s-confirm .lead').hidden = previewPristine;
+    $('#confirm-table').replaceChildren(preview(arc, grouping));
+    $('#confirm-go').onclick = () => run(parsed, arc, home, previewPristine, grouping);
     return show('s-confirm');
   }
-  run(parsed, arc, home);
+  run(parsed, arc, home, previewPristine);
 }
 
 // 读不懂的文件:在自己选文件那一屏选的,就在那一屏下面说,方便重选;别处回到第一屏,下面一行说明
@@ -194,7 +197,7 @@ function failed(msg) {
 }
 
 let running = false;
-async function run(parsed, arc, home) {
+async function run(parsed, arc, home, previewPristine, groupingConfirmed = false) {
   if (running) return;
   running = true;
   $('#pick-note').hidden = true;
@@ -202,6 +205,8 @@ async function run(parsed, arc, home) {
   const progress = $('#s-moving .progress');
   const done = await moveArc(parsed, {
     windowId: me.windowId,
+    previewPristine,
+    groupingConfirmed,
     home,
     onProgress: (n, total) => {
       progress.hidden = !total;
@@ -211,6 +216,7 @@ async function run(parsed, arc, home) {
   });
   lastMove = done;
   running = false;
+  if (!done) return failed(t('spacesChanged'));
   const rows = await moveReport(arc, parsed, done);
   showDone(parsed, arc, done, rows);
   if (home) showExtensions(await arcExtensions(home).catch(() => []));
@@ -266,23 +272,38 @@ $('#details').addEventListener('click', () => {
   $('#details').textContent = t(box.hidden ? 'wlDetails' : 'wlHideDetails');
 });
 
-// 撤销要点两下:第一下说清楚会怎样(搬过来以后的改动也一起撤掉、标签页关掉),再点一下才撤
+// 撤销要点两下。两次点击之间若侧栏或备份变了，不能用原来的确认覆盖它。
+let undoSnapshot;
 function resetUndo() {
+  undoSnapshot = null;
   $('#undo').textContent = t('wlUndo');
   $('#undo').classList.remove('sure');
   $('#undo-warn').hidden = true;
 }
 $('#undo').addEventListener('click', async () => {
-  if (!lastMove) return;
+  if (!lastMove || running) return;
   if (!$('#undo').classList.contains('sure')) {
+    undoSnapshot = readArcSnapshot();
     $('#undo').textContent = t('wlUndoSure');
     $('#undo').classList.add('sure');
+    $('#undo-warn').textContent = t('wlUndoWarn');
     $('#undo-warn').hidden = false;
     return;
   }
-  resetUndo();
-  await undoMove(lastMove, latest);
-  lastMove = null;
+  running = true;
+  try {
+    const snapshot = undoSnapshot;
+    resetUndo();
+    if (await checkArcRollback(() => true, null, lastMove.before, snapshot) === 'stale') {
+      $('#undo-warn').textContent = t('spacesChanged');
+      $('#undo-warn').hidden = false;
+      return;
+    }
+    await undoMove(lastMove, latest);
+    lastMove = null;
+  } finally {
+    running = false;
+  }
   const note = $('#start-note');
   note.textContent = t('wlUndone');
   note.hidden = false;

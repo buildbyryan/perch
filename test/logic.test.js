@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addressOf, ANY_SPACE, isAway, isFolder, pinnedItems, pinnedLists, privateItemIds, buildLayout, buildTree, dropBefore, dropInto, canDiscard, favColumns, groupColor, isUnloaded, itemsAt, matchesQuery, tabSpaces, toUrl, sleptFor, nextTrail, trailLeft, TRAIL_TTL, leafCount, LEAF_MAX, snapshotTabs } from '../src/logic.js';
+import { addressOf, ANY_SPACE, isAway, isFolder, pinnedItems, pinnedLists, privateItemIds, buildLayout, buildTree, dropBefore, dropInto, canDiscard, favColumns, groupColor, isUnloaded, itemsAt, matchesQuery, tabSpaces, toUrl, sleptFor, nextTrail, trailLeft, TRAIL_TTL, leafCount, LEAF_MAX, snapshotTabs, groupOwner } from '../src/logic.js';
 import { KEY } from '../src/protocol.js';
 
 test('isAway:固定地址和当前地址不同才算离开,锚点不算', () => {
@@ -158,6 +158,24 @@ test('buildLayout:收藏在最左,然后每个空间先固定标签、再按树�
     { spaceId: 'a', ids: [2, 4, 3, 5, 7, 8] },
     { spaceId: 'b', ids: [6] },
   ]);
+});
+
+test('buildLayout:用户从分组里拿出来的(l:)排在空间的分组左边或右边;排好再算一遍不变', () => {
+  const state = { favorites: [], spaces: [{ id: 'a', pinned: [] }, { id: 'b', pinned: [] }], activeSpaceId: 'a' };
+  const session = { 't:1': 'a', 't:2': 'a', 't:3': 'a', 't:4': 'a', 't:5': 'b', 't:6': 'b', 'l:1': 1, 'l:4': 1, 'l:5': 1, 'l:6': 1 };
+  const tabs = [1, 2, 4, 3, 5, 6].map((id) => ({ id, groupId: [2, 3].includes(id) ? 7 : -1 }));
+  const groupOf = new Map([['a', 7]]);
+  const want = [
+    { spaceId: 'a', out: true, ids: [1] },
+    { spaceId: 'a', ids: [2, 3] },
+    { spaceId: 'a', out: true, ids: [4] },
+    { spaceId: 'b', out: true, ids: [5, 6] },
+  ];
+  assert.deepEqual(buildLayout(state, session, tabs, groupOf), want);
+  const sorted = want.flatMap((c) => c.ids).map((id) => tabs.find((t) => t.id === id));
+  assert.deepEqual(buildLayout(state, session, sorted, groupOf), want);
+  // 还没有分组:以要进分组的里最靠左的那个为界
+  assert.deepEqual(buildLayout(state, session, sorted).slice(0, 3), want.slice(0, 3));
 });
 
 test('buildLayout:空的空间不出现;没有状态时什么都不排', () => {
@@ -359,6 +377,61 @@ test('stripMotionStyles:只去掉 style 里的动效样式,标题里的同样文
   assert.equal(stripMotionStyles(html), '<div class="row" style=" color: red;"><span class="title">Design scale: 1.2; notes</span></div><i style=""></i>');
   // 标题属性里有 scale: 也不动
   assert.equal(stripMotionStyles('<a title="scale: big">x</a>'), '<a title="scale: big">x</a>');
+});
+
+test('snapshotTabs:所在的分组是谁的、是不是后台建的跟着存', () => {
+  const tabs = [7, 8, 9, -1].map((groupId, i) => ({ id: i, index: i, url: 'https://a.com/', groupId }));
+  const snap = snapshotTabs(tabs, { 'g:7': 'a', 'o:7': 1, 'g:8': '' }, [{ id: 7, title: '个人', color: 'blue' }, { id: 8, title: '', color: 'green' }]);
+  assert.deepEqual(snap.map((e) => [e.n, e.c]), [['个人', 'blue'], ['', 'green'], [undefined, undefined], [undefined, undefined]]);
+  assert.deepEqual(snap.map((e) => [e.g, e.o]), [['a', 1], ['', undefined], [undefined, undefined], [undefined, undefined]]);
+});
+
+test('groupOwner:按对上了的标签页原来在谁的分组里算;说法不一致取多数,不算后台建的', () => {
+  const at = { old: false, strangers: 0, group: { title: 'x', color: 'red' }, spaces: [] };
+  const here = { n: 'x', c: 'red' };
+  const [mine, named, user, none] = [{ g: 'a', o: 1, ...here }, { g: 'a', ...here }, { g: '', ...here }, {}];
+  assert.deepEqual(groupOwner([mine, mine, none], at), { space: 'a', made: true });
+  assert.deepEqual(groupOwner([mine, named], at), { space: 'a', made: false });
+  assert.deepEqual(groupOwner([mine, mine, user], at), { space: 'a', made: false });
+  assert.deepEqual(groupOwner([mine, user], at), { space: '', made: false });
+  assert.deepEqual(groupOwner([user], at), { space: '', made: false });
+  assert.equal(groupOwner([none], at), null);
+  assert.deepEqual(groupOwner([mine], { ...at, strangers: 1 }), { space: 'a', made: true }, '没对上的不比对上的多,还算');
+  assert.deepEqual(groupOwner([mine], { ...at, strangers: 2 }), { space: 'a', made: false }, '没对上的更多,不算后台建的');
+});
+
+test('groupOwner:分组的名字、颜色和那个标签页原来所在的分组、和它说的空间都对不上时不采信', () => {
+  const spaces = [{ id: 'a', name: '个人', color: '#6b7cff', pinned: [] }];
+  const blue = groupColor('#6b7cff');
+  const mine = { g: 'a', o: 1, n: '个人', c: blue };
+  const of = (title, color, entries = [mine]) => groupOwner(entries, { old: false, strangers: 0, group: { title, color }, spaces });
+  assert.deepEqual(of('个人', blue), { space: 'a', made: true });
+  assert.equal(of('调研', 'green'), null);
+  assert.equal(of('个人', 'green'), null);
+  // 空间改过名,快照里还是旧名字
+  assert.deepEqual(of('个人', blue, [{ ...mine, n: '旧名字', c: 'red' }]), { space: 'a', made: true });
+  // 只有对得上的算数;有一个对不上就不算后台建的
+  assert.deepEqual(of('调研', 'green', [mine, mine, { g: '', n: '调研', c: 'green' }]), { space: '', made: false });
+  assert.deepEqual(of('个人', blue, [mine, { g: '', n: '调研', c: 'green' }]), { space: 'a', made: false });
+});
+
+test('groupOwner:旧版本的快照——名字、颜色都和空间一致,里面的标签页全对上而且都属于它,才算后台建的', () => {
+  const spaces = [{ id: 'a', name: '个人', color: '#6b7cff', pinned: [{ id: 'p' }] }];
+  const group = { title: '个人', color: groupColor('#6b7cff') };
+  const at = { old: true, strangers: 0, group, spaces };
+  const yes = { space: 'a', made: true };
+  assert.deepEqual(groupOwner([{ s: 'a' }, { b: ['p'] }], at), yes);
+  assert.equal(groupOwner([{ s: 'a' }, { s: 'b' }], at), null);
+  assert.equal(groupOwner([{ s: 'a' }, {}], at), null);
+  assert.equal(groupOwner([{ s: 'a' }], { ...at, strangers: 1 }), null);
+  assert.equal(groupOwner([{ s: 'a' }], { ...at, group: { ...group, color: 'red' } }), null);
+  assert.equal(groupOwner([{ s: 'a' }], { ...at, group: { ...group, title: '别的' } }), null);
+  assert.equal(groupOwner([], at), null);
+});
+
+test('snapshotTabs:用户从分组里拿出来的标记跟着存', () => {
+  const tabs = [{ id: 1, index: 0, url: 'https://a.com/' }, { id: 2, index: 1, url: 'https://b.com/' }];
+  assert.deepEqual(snapshotTabs(tabs, { 'l:2': 1 }).map((e) => e.l), [undefined, 1]);
 });
 
 test('snapshotTabs:无痕窗口的标签页不存,父标签页的下标按过滤后的列表算', () => {

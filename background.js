@@ -1,8 +1,9 @@
 // 后台(service worker):侧边栏没开着时也要做的事。会话存储的键和消息格式见 src/protocol.js
 
 import { addressOf, ANY_SPACE, itemsAt, nextTrail, privateItemIds, snapshotTabs, tabSpaces, urlOf } from './src/logic.js';
-import { hasPrefix, KEY, LAST_TAKEN, MSG, PREFIX, UI_PREFIX } from './src/protocol.js';
-import { startGroupSync } from './src/groups.js';
+import { CLOSED, CLOSED_MAX, FROM, fromOwnPage, hasPrefix, isWebUrl, KEY, LAST_TAKEN, MSG, NEW_TAB, PREFIX, RESTORE, RESTORE_WINDOW, restoring, UI_PREFIX } from './src/protocol.js';
+import { disownGroups, ownGroups, startGroupSync, undoingClose } from './src/groups.js';
+import { md5 } from './src/md5.js';
 import { toggleCommandBar, watchCommandBar } from './src/cmdwindow.js';
 import { startArchive } from './src/archive.js';
 import './src/inpagehost.js';
@@ -33,8 +34,6 @@ const ARC_PENDING = 'arcMovePending';
   else await chrome.tabs.create({ url, ...(tab && { windowId: tab.windowId }) });
 })();
 
-const NEW_TAB = /^[a-z-]+:\/\/(newtab|new-tab-page)/i;
-
 // 从某个标签页里打开的新标签页,自动成为它的子标签并留在同一个空间。
 // 最多两级:从子标签里打开的,和它并列挂在同一个父标签页下。
 // 不看 openerTabId:Ctrl+T 和从其他应用点开的链接也带着它(值是当时的前台标签页),
@@ -62,7 +61,7 @@ chrome.tabs.onReplaced.addListener((addedId, removedId) =>
     const all = await chrome.storage.session.get(null);
     const set = {};
     const remove = [];
-    for (const key of [KEY.space, KEY.alias, KEY.parent, KEY.fresh, KEY.slept, KEY.seen, KEY.hint, KEY.restored]) {
+    for (const key of [KEY.space, KEY.alias, KEY.parent, KEY.fresh, KEY.slept, KEY.seen, KEY.hint, KEY.restored, KEY.loose]) {
       if (!(key(removedId) in all)) continue;
       set[key(addedId)] = all[key(removedId)];
       remove.push(key(removedId));
@@ -95,9 +94,10 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 
 // 标签页关闭后清掉它的数据,并把它的子标签一并关闭
 chrome.tabs.onRemoved.addListener(async (tabId, info) => {
-  const all = await chrome.storage.session.get(null);
+  const [all, { state, snapshot }] = await Promise.all([chrome.storage.session.get(null), chrome.storage.local.get(['state', 'snapshot'])]);
+  rememberClosed(tabId, entryFor(tabId, snapshot, all[RESTORE])?.u, state, all, info.isWindowClosing);
   // 它自己的数据,加上指向它的:绑定到它的固定项、挂在它下面的子标签
-  const own = [KEY.space(tabId), KEY.alias(tabId), KEY.parent(tabId), KEY.fresh(tabId), KEY.slept(tabId), KEY.seen(tabId), KEY.hint(tabId), KEY.restored(tabId)];
+  const own = [KEY.space(tabId), KEY.alias(tabId), KEY.parent(tabId), KEY.fresh(tabId), KEY.slept(tabId), KEY.seen(tabId), KEY.hint(tabId), KEY.restored(tabId), KEY.loose(tabId)];
   const keys = Object.keys(all).filter((k) => own.includes(k) || ((hasPrefix(k, PREFIX.bind) || hasPrefix(k, PREFIX.parent)) && all[k] === tabId));
   const children = keys.filter((k) => hasPrefix(k, PREFIX.parent) && all[k] === tabId).map((k) => +k.slice(2));
   // 绑定在收藏/固定项上的标签页不在列表里,它的子标签在列表里是单独显示的,看不出和它是一起的:
@@ -107,23 +107,93 @@ chrome.tabs.onRemoved.addListener(async (tabId, info) => {
   if (children.length && !bound && !info.isWindowClosing) await chrome.tabs.remove(children).catch(() => {});
 });
 
+// ---------- 重新打开刚关掉的、从分组里拿出来过的标签页 ----------
+// 在分组里的标签页,Chrome 重新打开时自己放回分组,看分组就知道是哪个空间的;拿出来过的没有分组可看,
+// 所以关掉时记一条(CLOSED),重新打开时(⌘⇧T、「最近关闭」、重新打开关掉的窗口)写回空间和标记,用掉一条删一条。
+// 这份记录自己排队,不排在 serial 里:要抢在侧边栏把没有归属的标签页归进当前空间之前写上
+let closedQueue = Promise.resolve();
+const withClosed = (fn) =>
+  (closedQueue = closedQueue
+    .then(async () => {
+      const { [CLOSED]: list = [] } = await chrome.storage.session.get(CLOSED);
+      const next = await fn(list);
+      if (next) await chrome.storage.session.set({ [CLOSED]: next });
+    })
+    .catch((e) => console.warn('Perch:', e)));
+
+// url 是从快照里找来的:关掉的事件里没有网址。无痕窗口的不在快照里,找不到,也就不记
+function rememberClosed(tabId, url, state, all, isWindowClosing) {
+  if (!url || NEW_TAB.test(url)) return;
+  const loose = all[KEY.loose(tabId)];
+  const space = tabSpaces(state, all).get(tabId);
+  if (loose ? !space || space === ANY_SPACE || privateTab(state, all)(tabId) : isWindowClosing) return;
+  const u = md5(url);
+  withClosed((list) => {
+    if (loose) return [{ u, s: space }, ...list].slice(0, CLOSED_MAX);
+    // 同一个网址后来又关了一个没拿出来过的:重新打开先回来的是它,原来记的不能用在它身上
+    return list.some((e) => e.u === u) && list.filter((e) => e.u !== u);
+  });
+}
+
+// 刚建出来的窗口,几秒后拿掉
+const newWindows = new Set();
+chrome.windows.onCreated.addListener(({ id }) => {
+  newWindows.add(id);
+  setTimeout(() => newWindows.delete(id), 5000);
+});
+
+// 重新打开的标签页一建出来就有网址;新开的这时只有 pendingUrl,复制出来的有网址、但带着来源标签页(openerTabId)
+chrome.tabs.onCreated.addListener((tab) => {
+  if (tab.incognito || !tab.url || tab.openerTabId != null || NEW_TAB.test(tab.url)) return;
+  withClosed(async (list) => {
+    const i = list.length ? list.findIndex((e) => e.u === md5(tab.url)) : -1;
+    if (i < 0) return null;
+    const { s } = list[i];
+    const { state } = await chrome.storage.local.get('state');
+    const known = state.spaces.some((x) => x.id === s);
+    const set = { [KEY.loose(tab.id)]: 1, ...(known && { [KEY.space(tab.id)]: s }) };
+    await chrome.storage.session.set(set);
+    // 正在跑的同步、侧边栏可能刚好同时把它归到了当前空间:排在它们后面再看一眼
+    serial(async () => {
+      const now = await chrome.storage.session.get(Object.keys(set));
+      if (Object.keys(set).some((k) => now[k] !== set[k]) && (await chrome.tabs.get(tab.id).catch(() => null))) await chrome.storage.session.set(set);
+    });
+    // 重新打开的在前台、属于别的空间:侧边栏跟过去。侧边栏自己在撤销关闭时由它定。
+    // 重新打开的是整个窗口时不跟:窗口里在分组里的那些还没有归属,会跟着归进刚切过去的空间
+    const now = known && !undoingClose() && (await chrome.tabs.get(tab.id).catch(() => null));
+    if (now?.active && !newWindows.has(now.windowId)) {
+      // 写之前再读一次:侧边栏这会儿可能刚改过
+      const { state } = await chrome.storage.local.get('state');
+      if (state.activeSpaceId !== s && state.spaces.some((x) => x.id === s)) {
+        state.activeSpaceId = s;
+        await chrome.storage.local.set({ state });
+      }
+    }
+    return list.toSpliced(i, 1);
+  });
+});
+
 // ---------- 不记录历史的空间 ----------
 // Chrome 不能让普通窗口里的个别标签页进入无痕模式,所以改为事后清除:
 // 某个网址刚被记进历史时,如果它正开在「不记录历史」的空间里,就立刻删掉。
 // 注意 history.deleteUrl 是按网址删的,会连同这个网址以前的访问记录一起删除。
-chrome.history.onVisited.addListener(async (item) => {
-  const { state } = await chrome.storage.local.get('state');
+// 返回一个判断:这个标签页(编号)要不要不留记录
+function privateTab(state, all) {
   const off = new Set((state?.spaces ?? []).filter((s) => s.noHistory).map((s) => s.id));
   const privateItems = privateItemIds(state);
-  if (!off.size && !privateItems.size) return;
-  const hits = (await chrome.tabs.query({})).filter((t) => t.url === item.url || t.pendingUrl === item.url);
-  if (!hits.length) return;
-  const all = await chrome.storage.session.get(null);
   // 不记录历史的文件夹:绑定到其中固定项的标签页,以及从它们打开的子标签页
   const privateTabs = new Set(Object.keys(all).filter((k) => hasPrefix(k, PREFIX.bind) && privateItems.has(k.slice(2))).map((k) => all[k]));
   // 侧边栏没开时新标签页还没分配空间,按当前空间算
-  const isPrivate = (t) => off.has(all[KEY.space(t.id)] ?? state.activeSpaceId) || privateTabs.has(t.id) || privateTabs.has(all[KEY.parent(t.id)]);
-  if (hits.some(isPrivate)) await chrome.history.deleteUrl({ url: item.url });
+  return (id) => off.has(all[KEY.space(id)] ?? state.activeSpaceId) || privateTabs.has(id) || privateTabs.has(all[KEY.parent(id)]);
+}
+chrome.history.onVisited.addListener(async (item) => {
+  const { state } = await chrome.storage.local.get('state');
+  if (!state?.spaces?.some((s) => s.noHistory) && !privateItemIds(state).size) return;
+  const hits = (await chrome.tabs.query({})).filter((t) => t.url === item.url || t.pendingUrl === item.url);
+  if (!hits.length) return;
+  const all = await chrome.storage.session.get(null);
+  const isPrivate = privateTab(state, all);
+  if (hits.some((t) => isPrivate(t.id))) await chrome.history.deleteUrl({ url: item.url });
 });
 
 // ---------- 重启 / 重新加载后恢复 ----------
@@ -131,8 +201,6 @@ chrome.history.onVisited.addListener(async (item) => {
 // 所以把每个标签页的数据连同网址、位置存一份快照到 storage.local,
 // 启动后再按「id → 网址+位置 → 网址」把恢复出来的标签页和快照对上。
 
-const RESTORE = '_restore'; // 会话存储里的恢复进度:{ boot, tabs: 快照, claimed: { 快照下标: 新 tabId } }
-const RESTORE_WINDOW = 20000; // 启动后这段时间内陆续出现的标签页都尝试匹配
 const RESTORE_QUICK = 1500; // Chrome 自己要恢复的标签页,启动后这么久基本都已经建出来了,可以先判断有没有没回来的
 let quietUntil = 0;
 let queue = Promise.resolve();
@@ -173,7 +241,10 @@ async function restoreStep() {
     await chrome.storage.local.remove('lastSession');
     const { snapshot } = await chrome.storage.local.get('snapshot');
     // time:快照最后保存的时间,约等于上次关浏览器前最后一次使用的时间
-    r = { boot: Date.now(), tabs: snapshot?.tabs ?? [], time: snapshot?.time, claimed: {} };
+    // old:旧版本存的快照,没记每个标签页在谁的分组里
+    r = { boot: Date.now(), tabs: snapshot?.tabs ?? [], time: snapshot?.time, old: !!snapshot && !snapshot.groups, claimed: {} };
+    // 没有快照 = 第一次在这里跑(或者上次还没来得及存)。后台一起来先跑这一步,再跑分组同步(都排在 serial 里)
+    if (!snapshot) await disownGroups();
   }
 
   const taken = new Set(Object.values(r.claimed));
@@ -182,15 +253,18 @@ async function restoreStep() {
   // 只对回现在还在的空间:快照里的空间可能已经删了,对回去的话这个标签页在哪个空间里都不显示
   const { state } = await chrome.storage.local.get('state');
   const spaceIds = new Set(state?.spaces?.map((x) => x.id));
-  for (const tab of await chrome.tabs.query({})) {
+  const open = await chrome.tabs.query({});
+  for (const tab of open) {
     const url = urlOf(tab);
     // 无痕窗口的标签页不在快照里,也不拿来对:网址相同时会占掉快照里本该对给普通标签页的那一条
-    if (tab.incognito || taken.has(tab.id) || !url || NEW_TAB.test(url)) continue;
+    if (tab.incognito || taken.has(tab.id) || !url) continue;
+    // 新标签页只认编号(扩展更新、重新加载时编号不变):浏览器重启后编号全换了,哪个是哪个分不出来
+    const onlyId = NEW_TAB.test(url);
     let best = -1;
     let score = 0;
     r.tabs.forEach((e, pos) => {
       if (pos in r.claimed || e.u !== url) return;
-      const s = e.id === tab.id ? 3 : e.i === tab.index ? 2 : 1;
+      const s = e.id === tab.id ? 3 : onlyId ? 0 : e.i === tab.index ? 2 : 1;
       if (s > score) [best, score] = [pos, s];
     });
     if (best < 0) continue;
@@ -199,6 +273,8 @@ async function restoreStep() {
     const e = r.tabs[best];
     if (spaceIds.has(e.s)) set[KEY.space(tab.id)] = e.s;
     if (e.a) set[KEY.alias(tab.id)] = e.a;
+    // 用户从分组里拿出来过的,重启、更新后也不放回去(见 groups.js)
+    if (e.l) set[KEY.loose(tab.id)] = 1;
     for (const item of e.b ?? []) set[KEY.bind(item)] = tab.id;
     // 浏览器重启恢复出来的、绑着项的:记下还没被点开过,点项时载回固定网址(见下面「重启后还没点开过」)。
     // 编号变了才是浏览器重启(Chrome 重启后标签页全换新编号);扩展重新加载、更新时编号不变,那些是用户正在用的,不记
@@ -218,18 +294,50 @@ async function restoreStep() {
   if (Date.now() >= r.boot + RESTORE_QUICK) await keepLastSession(r);
   set[RESTORE] = r;
   await chrome.storage.session.set(set);
+  // 分组是谁的放在后面接:标签页的归属要先存好,晚一步侧边栏就会把还没有归属的归进当前空间
+  const groups = await ownGroups(r, open, state?.spaces ?? []);
+  if (groups) await chrome.storage.session.set({ ...groups, [RESTORE]: r });
   return r;
+}
+
+// 快照里这个标签页的那一条。快照还是上次启动时存的话,里面的编号可能是旧的,看对上了哪一条
+function entryFor(tabId, snapshot, r) {
+  if (snapshot?.time !== r?.time) return snapshot?.tabs.find((e) => e.id === tabId);
+  return snapshot?.tabs[Object.keys(r.claimed).find((pos) => r.claimed[pos] === tabId)];
+}
+
+// 用户刚从分组里拿出来的:不等半秒再存快照,直接把标记补进现有的快照——可能马上就关浏览器了;
+// 还在等标签页恢复的时候也不能重存快照,只能补。等的时候又放回分组的,标记也去掉(平时由下一次存快照管)
+const looseChanged = new Map(); // tabId -> 有没有标记
+let looseQueued = false;
+async function saveLoose() {
+  looseQueued = false;
+  const changed = [...looseChanged];
+  looseChanged.clear();
+  const [{ snapshot }, { [RESTORE]: r }] = await Promise.all([chrome.storage.local.get('snapshot'), chrome.storage.session.get(RESTORE)]);
+  let dirty = false;
+  for (const [id, on] of changed) {
+    const e = entryFor(id, snapshot, r);
+    if (!e || !!e.l === on) continue;
+    if (!on && (!restoring(r) || !(await chrome.tabs.get(id).catch(() => null)))) continue;
+    if (on) e.l = 1;
+    else delete e.l;
+    dirty = true;
+  }
+  if (dirty) await chrome.storage.local.set({ snapshot });
 }
 
 async function saveSnapshot() {
   if (Date.now() < quietUntil) return;
   const r = await restoreStep();
   // 还在等标签页恢复时不要覆盖旧快照
-  if (Date.now() < r.boot + RESTORE_WINDOW && r.tabs.some((_, pos) => !(pos in r.claimed))) return;
+  if (restoring(r)) return;
+  // 普通窗口都关了,只剩小窗口(popup、装成应用的网站)、无痕窗口,或者什么都不剩:不存,留着关窗口之前的
+  if (!(await chrome.tabs.query({ windowType: 'normal' })).some((t) => !t.incognito)) return;
 
-  const [tabs, all] = await Promise.all([chrome.tabs.query({}), chrome.storage.session.get(null)]);
+  const [tabs, all, groups] = await Promise.all([chrome.tabs.query({}), chrome.storage.session.get(null), chrome.tabGroups.query({})]);
   // 无痕窗口的标签页不存进快照(见 logic.js 的 snapshotTabs)
-  const snapshot = { time: Date.now(), tabs: snapshotTabs(tabs, all) };
+  const snapshot = { time: Date.now(), groups: 1, tabs: snapshotTabs(tabs, all, groups) };
   await chrome.storage.local.set({ snapshot });
 }
 
@@ -257,6 +365,10 @@ setTimeout(() => serial(restoreStep), RESTORE_QUICK + 100);
 setTimeout(() => serial(restoreStep), RESTORE_WINDOW + 1000);
 chrome.tabs.onCreated.addListener(() => (serial(restoreStep), touch()));
 chrome.tabs.onUpdated.addListener((_, info) => info.url && (serial(restoreStep), touch()));
+// 恢复出来的标签页可能晚一点才进分组;平时进出分组也要存(分组是谁的、有没有从分组里拿出来)
+chrome.tabs.onUpdated.addListener((_, info) => 'groupId' in info && (serial(restoreStep), touch()));
+// 恢复出来的分组可能晚一点才有名字;平时改了名字、颜色也要存(重启后靠它们认分组)
+chrome.tabGroups.onUpdated.addListener(() => (serial(restoreStep), touch()));
 chrome.tabs.onMoved.addListener(touch);
 // 切换标签页也存一次:快照的时间要尽量接近关浏览器前最后一次使用的时间(重启后算休眠时间要用)
 chrome.tabs.onActivated.addListener(touch);
@@ -268,7 +380,16 @@ chrome.tabs.onRemoved.addListener((_, info) => {
   else touch();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'session' && Object.keys(changes).some((k) => k !== RESTORE && !k.startsWith(UI_PREFIX))) touch();
+  if (area !== 'session') return;
+  if (Object.keys(changes).some((k) => k !== RESTORE && !k.startsWith(UI_PREFIX))) touch();
+  for (const [k, c] of Object.entries(changes)) {
+    if (!hasPrefix(k, PREFIX.loose)) continue;
+    // 刚拿出来就关浏览器:标签页一关标记也跟着删,还没存的「拿出来了」不能被它盖掉
+    const id = +k.slice(2);
+    if (c.newValue || !looseChanged.get(id)) looseChanged.set(id, !!c.newValue);
+    if (!looseQueued) serial(saveLoose);
+    looseQueued = true;
+  }
 });
 
 // ---------- 相同地址只开一份 ----------
@@ -344,12 +465,14 @@ chrome.webNavigation.onCommitted.addListener((nav) => serial(() => dedupe(nav, n
 // 页面用 history API 改写了自己的地址
 chrome.webNavigation.onHistoryStateUpdated.addListener((nav) => serial(() => dedupe(nav, true)));
 
-// 侧边栏的请求:keepTab 不查重这个标签页;openDup 撤销了查重,照原样再开一份
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg?.[MSG.keepTab] != null) keep(msg[MSG.keepTab]);
-  if (msg?.[MSG.openDup]) {
+// 侧边栏的请求:keepTab 不查重这个标签页;openDup 撤销了查重,照原样再开一份。
+// 只认本扩展自己的页面发来的(见 protocol.js 的 FROM),openDup 只开 http(s) 网页
+const from = (sender, type) => fromOwnPage(sender, chrome.runtime.id, FROM[type]);
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.[MSG.keepTab] != null && from(sender, MSG.keepTab)) keep(msg[MSG.keepTab]);
+  if (msg?.[MSG.openDup] && from(sender, MSG.openDup)) {
     const { url, windowId, active } = msg[MSG.openDup];
-    chrome.tabs.create({ url, windowId, active }).then((tab) => keep(tab.id));
+    if (isWebUrl(url)) chrome.tabs.create({ url, windowId, active }).then((tab) => keep(tab.id));
   }
 });
 
@@ -390,8 +513,8 @@ startGroupSync(serial);
 
 // 命令栏:快捷键(默认 ⌥T,Chrome 不让扩展用 ⌘T,可以在 chrome://extensions/shortcuts 改),或者侧边栏里点「新标签页」
 chrome.commands.onCommand.addListener((command, tab) => command === 'open-command-bar' && toggleCommandBar(tab?.windowId));
-chrome.runtime.onMessage.addListener((msg) => {
-  if (msg?.[MSG.openCommand] != null) toggleCommandBar(msg[MSG.openCommand]);
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.[MSG.openCommand] != null && from(sender, MSG.openCommand)) toggleCommandBar(msg[MSG.openCommand]);
 });
 watchCommandBar();
 

@@ -166,8 +166,15 @@ export function parseArc(json, uid = () => crypto.randomUUID().slice(0, 8)) {
   return { favorites, spaces, skipped, favContainers: favContainers.length, today, todayDup, nested: stat.nested, arcIds };
 }
 
-// Perch 里还什么都没有:没有状态,或者只有一个空的默认空间、没有收藏
-export const isPristine = (state) => !state?.spaces?.length || (state.spaces.length === 1 && !state.spaces[0].pinned.length && !state.favorites?.length);
+// 即使没有固定项和收藏，也不能替换已设为“不记录历史”的空间。
+export const isPristine = (state) => !state?.spaces?.length ||
+  (state.spaces.length === 1 && !state.spaces[0].noHistory && !state.spaces[0].pinned.length && !state.favorites?.length);
+
+// 空的默认空间会被替换；已有固定项或收藏时，哪怕只导入一个空间也会开始分组。
+export function startsGrouping(state, parsed) {
+  const count = state?.spaces?.length ?? 0;
+  return count < 2 && (isPristine(state) ? 0 : count) + parsed.spaces.length > 1;
+}
 
 // 把解析结果合进现有状态,返回新状态(不改传进来的)。原来什么都没有:第一个 Arc 空间直接用那个默认空间的 id,
 // 这样已经开着的标签页和它们所在的标签页分组还归它管;否则 Arc 的空间加在后面,重名的加后缀。

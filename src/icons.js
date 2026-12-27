@@ -26,14 +26,27 @@ const usable = (f) => !!f && /^(https?|data):/.test(f);
 // 收藏、固定项显示哪个图标。tab:绑定的标签页(没开着为空);away:它点进了别的页面;arc:带过来的图标(没有为空);
 // favicon(网址):Chrome 自己存的图标(dom.js 的 faviconFor,Chrome 没存过的是地球)。
 // 标签页开着且有图标 → 用它;点进了别的页面 → 和原来一样显示当前页面的;否则有带过来的 → 用它;再否则 Chrome 自己存的
-export function pickIcon({ url, tab, away, arc }, favicon) {
-  if (tab && usable(tab.favIconUrl)) return tab.favIconUrl;
-  if (tab && away) return favicon(tab.url || tab.pendingUrl || 'about:blank');
-  if (arc) return arc;
-  return favicon(tab ? tab.url || tab.pendingUrl || url : url);
+export const pickIcon = (item, favicon) => itemIconSources(item, favicon)[0];
+
+// 网页的图标地址不一定能加载。失败时只退到本地来源,不另外向网站发请求。
+// 绑定的标签页已跳转时不能显示原页面的 Arc 图标。没有绑定时只看保存的网址。
+export function itemIconSources({ url, tab, away, arc }, favicon) {
+  const page = tab?.url || tab?.pendingUrl || (away ? 'about:blank' : url);
+  const sources = [];
+  if (usable(tab?.favIconUrl)) sources.push(tab.favIconUrl);
+  if (arc && !away) sources.push(arc);
+  sources.push(favicon(page));
+  // 例如深链接没有图标、同一网站首页在 Chrome 本机却有缓存的情况。
+  if (/^https?:\/\//i.test(page)) {
+    try {
+      const home = new URL(page).origin + '/';
+      if (home !== page) sources.push(favicon(home));
+    } catch {}
+  }
+  return sources;
 }
 
-// 绑定的标签页停在这一项的网址上、拿到了自己的图标:以后用 Chrome 自己的,带过来的那张可以删了
+// 只在页面本身的图标实际加载成功后才调用,不能仅凭标签页给出了地址就删。
 export const shouldForget = (tab, away) => !!tab && !away && usable(tab.favIconUrl);
 
 // 把这次读到的合进已有的:已经有的网址不换;单张超过 EACH_MAX 的不要;加起来到 TOTAL_MAX 就不再加(不报错)。

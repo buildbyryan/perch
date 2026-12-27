@@ -104,6 +104,9 @@ export async function closeItemTab(item) {
   if (tabId == null) return;
   // 先解绑再关,后台就认不出它是固定项的标签页了:它的子标签要在这里先放开,免得被连带关闭
   for (const [child, parent] of [...tabParent]) if (parent === tabId) await setTabParent(child, null);
+  // “不记录历史”的也一样认不出来:从分组里拿出来过的,关掉时后台会记一条(background.js 的 rememberClosed),标记先删掉就不记
+  const { space, folder } = findItem(item.id) ?? {};
+  if (space?.noHistory || folder?.noHistory) await chrome.storage.session.remove(KEY.loose(tabId));
   await unbind(item.id);
   await returnBeforeClose(new Set([tabId]));
   await chrome.tabs.remove(tabId).catch(() => {});

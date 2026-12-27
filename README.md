@@ -2,7 +2,7 @@
 
 **Calm, Arc-like browsing in Chrome.** Perch adds a sidebar with spaces, pinned tabs, favorites and folders, plus a command bar. It slides out from the left edge of the page, and you stay in Chrome.
 
-Arc stops working on December 22, 2026. Perch is for people who want to keep Arc's sidebar without leaving Chrome. On a Mac it finds Arc's data by itself and imports your spaces, pinned tabs, favorites, folders and today's tabs, and you can undo the import.
+Perch is for people who want to keep Arc’s sidebar without leaving Chrome. If Arc’s sidebar file is still on your Mac, Perch can look for it and import your spaces, pinned tabs, favorites, folders and today’s tabs.
 
 <img alt="Animated demo: the mouse moves to the left edge of the page and Perch's sidebar slides out over it; clicking a tab in the sidebar switches the page, and the sidebar tucks away when the mouse moves off" src="docs/images/demo.gif" width="800">
 
@@ -11,21 +11,23 @@ Arc stops working on December 22, 2026. Perch is for people who want to keep Arc
 ## Why Perch
 
 - It's calm. The sidebar stays hidden until your mouse reaches the left edge of the page, and the page keeps its full width.
-- You can import from Arc without hunting for files. On a Mac, Perch finds Arc's sidebar file itself. Your current setup is backed up first, a table checks every count, and you can undo.
+- You can import from Arc without hunting for files. On a Mac, Perch can look for Arc’s sidebar file. It backs up your sidebar first and shows a table with the counts after import. You can undo the import.
 - It's built on Chrome's own tab groups, history and search. Free, open source, no server of its own and no analytics.
 
 ## What you get
 
 - The sidebar slides out when you need it. Move your mouse to the left edge of the web page and pause; the sidebar slides out over the page and slides back when you move away. Pressing Esc or clicking the page also puts it away. Click the button at the top of the sidebar, or the Perch icon in the toolbar, to keep it open on every page; click it again to let it hide when the mouse leaves. It hides when something on the page goes full screen, like a video.
-- Each space has its own name, color, emoji, pinned tabs and open tabs. Switch by clicking the dots at the bottom, or swipe left and right with two fingers on the trackpad. Spaces use Chrome's tab groups, so Chrome's own tab strip stays in step: the current space is expanded, the others are collapsed.
+- Each space has its own name, color, emoji, pinned tabs and open tabs. Switch by clicking the dots at the bottom, or swipe left and right with two fingers on the trackpad.
+- Perch starts with one space and leaves your existing tab groups and order alone. Perch explains the impact and lets you cancel before you create a second space. The same applies if an import would take you from one space to several. If you continue, Perch groups tabs by space in all regular Chrome windows. Tab order may change. Deleting a space or undoing the import won’t restore your previous groups or tab order. When you switch spaces, the other groups normally collapse. A group containing the active tab may stay open.
+- During normal use, a tab you take out of a group stays out of it and in the same space in the sidebar. A blank new tab may return to its group after Chrome restarts, and tabs restored in a reopened window may move to the current space.
 - Favorites are a grid of icons at the top, shared by all spaces.
-- Pinned tabs remember their address. Drag a tab into the pinned area and it stays there. Wander off to other pages and one click takes it back to the address you pinned. If a pinned tab or favorite in the background is asleep, was restored after a restart and not opened yet, or hasn't been used for 12 hours, clicking it opens its pinned address again, so it doesn't get stuck on an expired sign-in page. The tab you're looking at is never reloaded. Pinned tabs can be grouped into folders.
+- Pinned tabs remember their address. Drag a tab into the pinned area and it stays there. Click the space name to collapse or expand its pinned tabs. Wander off to other pages and one click takes it back to the address you pinned. If a pinned tab or favorite in the background is asleep, was restored after a restart and not opened yet, or hasn't been used for 12 hours, clicking it opens its pinned address again, so it doesn't get stuck on an expired sign-in page. The tab you're looking at is never reloaded. Pinned tabs can be grouped into folders.
 - Today tabs clean themselves up. Tabs you haven't viewed for 12 hours close on their own, and you can reopen them from Recently closed. Favorites, pinned tabs, the current tab and tabs playing sound stay open. Change the time or turn it off in settings. Closed tabs are one search away in the command bar, and when three or more close at once the sidebar offers an undo.
 - You can put a tab, a folder or a whole space to sleep to free memory, or keep chosen tabs awake.
 - Press ⌥T (Alt+T), or click "New Tab" in the sidebar, to open the command bar and search open tabs, favorites, pinned tabs, history and archived tabs, or type an address.
 - Links you open from a tab in the list are nested under it (one level deep). Closing that tab closes them too; if you close the tab of a favorite or pinned tab instead, its child tabs stay open.
 - When a new tab opens an address that's already open in the same window and space, Perch switches to the open tab and closes the new one. Tabs opened from a link on a web page are left alone.
-- Importing from Arc brings in spaces, favorites, pinned tabs, folders, space colors and emoji, and opens the tabs you had in Arc today. Your previous setup is backed up first: undo right after importing, or revert to it later from the sidebar's settings menu.
+- Importing from Arc brings in spaces, favorites, pinned tabs, folders, space colors and emoji, and opens the tabs you had in Arc today. You can restore the sidebar from the backup right after importing or later from the settings menu.
 - Mark a space or folder as "Don't keep history" and pages opened there are removed from your browsing history.
 - Light and dark mode, English and Simplified Chinese.
 
@@ -36,15 +38,23 @@ Arc stops working on December 22, 2026. Perch is for people who want to keep Arc
 
 ## Install
 
-Install Perch from the [Chrome Web Store](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi). Requires Chrome 128 or later.
+Perch requires Chrome 128 or later. The [Chrome Web Store](https://chromewebstore.google.com/detail/gjcbiohhoapmmaigfjnoacbjnbbkbegi) version updates automatically. A copy loaded manually does not.
 
-Prefer to load it by hand? Download it from this repo:
+### Switching to the store version
 
-1. On this repository's page, click **Code**, then **Download ZIP**, and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the unzipped folder: the one where you can see `manifest.json` directly inside.
+The two copies don’t share data.
 
-A copy loaded this way doesn't update by itself. The hand-loaded copy and the store version are two separate extensions in Chrome and don't share data, so after switching to the store version you'll need to import from Arc again. Spaces and settings you set up yourself in the hand-loaded copy don't carry over either.
+1. Note the spaces, favorites, pinned tabs, folders, and settings you want to keep.
+2. If you’re switching in the same Chrome profile, go to `chrome://extensions` and **turn off the copy you loaded manually**. Keep the unzipped folder in its original location. **Don’t click Remove.** Removing that copy deletes its local data.
+3. Install or enable the store version and recreate what you need by hand. Don’t run both copies in the same profile.
+
+If you have a readable `StorableSidebar.json` file, you can import the Arc data it contains. It can’t restore changes you made in Perch.
+
+### Loading Perch manually
+
+1. On this repository’s page, click **Code**, then **Download ZIP**. Unzip the file.
+2. Open `chrome://extensions` and turn on **Developer mode** at the top right.
+3. Click **Load unpacked** and select the folder that contains `manifest.json`.
 
 ## Keep it open, and the command bar
 
@@ -53,17 +63,17 @@ A copy loaded this way doesn't update by itself. The hand-loaded copy and the st
 
 The command bar shortcut can be changed at `chrome://extensions/shortcuts`. If another extension already uses that key, Chrome leaves Perch's shortcut empty; set one there.
 
-**Recommended on a Mac:** put Chrome in full screen (View > Enter Full Screen), then open the View menu again and uncheck Always Show Toolbar in Full Screen. The tabs and address bar stay hidden until you move the mouse to the top of the screen, so the page and Perch get the whole screen. This is a Chrome setting, not part of Perch.
+**Recommended on a Mac:** put Chrome in full screen (View > Enter Full Screen), then open the View menu again and uncheck Always Show Toolbar in Full Screen. Move the mouse to the top of the screen to show the toolbar again. Chrome may also briefly show the toolbar when you switch tabs.
 
 ## Importing from Arc (Mac)
 
-Please import before December 22, 2026, when Arc stops working; after that day it isn't certain that Perch can still read the files Arc left on your Mac.
+You need a readable copy of Arc’s `StorableSidebar.json`. If you have a backup, you can select it manually.
 
 A welcome page opens when you install Perch. Click **Move from Arc**:
 
 1. Turn on one switch. Chrome only lets an extension read files on your computer after you allow it. Perch opens its own page in Chrome's extension settings; turn on **Allow access to file URLs** near the bottom. Chrome reloads Perch when you flip the switch, and the welcome page comes back by itself and carries on.
 2. If your Mac asks whether Google Chrome may access data from other apps, click **Allow**.
-3. Perch reads Arc's sidebar file (`~/Library/Application Support/Arc/StorableSidebar.json`) and imports your spaces, favorites, pinned tabs, folders and today's tabs. Today's tabs are put to sleep and load when you click them. If Perch already has spaces of your own, it asks first and adds Arc's spaces after yours.
+3. Perch reads `~/Library/Application Support/Arc/StorableSidebar.json`. If the import would take you from one space to several, Perch asks before grouping tabs in all regular Chrome windows. You can go back without importing. If you proceed, the order of tabs may change. Undo restores the sidebar but won’t restore your previous Chrome tab groups or order. Perch opens Today tabs before it tries to put them to sleep, so they may contact their websites right away.
 4. A summary shows what was imported, with a **Details** table that checks every count against Arc's file, and an **Undo** button.
 
 Below the summary, Perch explains how to export your passwords from Arc and import them into Chrome. When Perch found Arc by itself, it also lists the extensions you had in Arc, each with a button to its Chrome Web Store page. At the bottom, a button lets you try sliding the sidebar out.
@@ -87,13 +97,13 @@ To stop using Perch for a while, turn it off on the `chrome://extensions` page.
 - Automatic import works only on a Mac. On other systems, choose Arc's sidebar file yourself: **Import from Arc…** in the sidebar's settings menu asks for it (where Arc keeps that file on Windows hasn't been checked).
 - Browsing history, Easels, Boosts and notes aren't imported from Arc. Passwords aren't either, but the welcome page shows you how to export them from Arc and import them into Chrome.
 - Folders are one level deep. Arc folders inside folders become top-level folders named "Parent › Child".
-- Favorites and pinned tabs show the icons imported from Arc, or icons Chrome has already saved. If neither has one, a generic icon is shown until you open the site once.
+- When a favorite or pinned tab isn’t open, Perch uses an imported icon or one Chrome has saved locally. If neither is available, you’ll see a generic icon.
 - The browser window doesn't change color with the space; only the sidebar does.
 - Extensions can't take over ⌘T, so the command bar is on ⌥T.
 
 ## Privacy
 
-Perch stores your data on your computer and has no server of its own. Spaces use Chrome's tab groups. If you sync tabs in Chrome, Chrome syncs those groups as it normally does. Perch uploads none of your data, and has no analytics, ads or remote code. Your spaces and settings are kept in your own Chrome profile. The only network requests Perch makes itself are for website icons. Favorites and pinned tabs that aren't open use icons already on your computer (imported from Arc, or saved by Chrome; otherwise a generic icon), and Perch makes no request to those websites or to any icon service for them. For a tab that's open, its row uses the icon address the website specifies and loads the icon from that address, the same address Chrome's tab strip uses. The full policy is in [PRIVACY.md](PRIVACY.md).
+Perch stores your data on your computer and has no server of its own. With two or more spaces, Perch uses Chrome’s tab groups. If you sync tabs in Chrome, Chrome syncs those groups as it normally does. Perch uploads none of your data, and has no analytics, ads or remote code. Your spaces and settings are kept in your own Chrome profile. The only network requests Perch makes itself are for website icons. Favorites and pinned tabs that aren't open use icons already on your computer (imported from Arc, or saved by Chrome; otherwise a generic icon), and Perch makes no request to those websites or to any icon service for them. For open, archived and recently closed tabs, Perch may load icons from the addresses those sites provided to Chrome. The full policy is in [PRIVACY.md](PRIVACY.md).
 
 ## Development
 

@@ -14,11 +14,15 @@ const params = new URLSearchParams(location.search);
 const me = await chrome.windows.getCurrent();
 const origin = +params.get('win') || (await chrome.windows.getLastFocused({ windowTypes: ['normal'] })).id;
 
-const [stored, session, allTabs] = await Promise.all([
+const [stored, session, allTabs, originWin] = await Promise.all([
   chrome.storage.local.get(['state', 'lang', 'archive', ICONS_KEY]),
   chrome.storage.session.get(null),
   chrome.tabs.query({ windowType: 'normal' }),
+  chrome.windows.get(origin).catch(() => null),
 ]);
+// 用户让 Perch 在无痕模式下运行时,上面拿到的是普通和无痕两边的全部标签页。命令栏只列和打开它的那个窗口同一边的:
+// 普通窗口里不出现无痕窗口的标签页,反过来也一样。命令栏小窗口自己总是普通窗口,所以看的是 win 那个窗口;取不到时按普通窗口算
+const sideTabs = allTabs.filter((x) => !!x.incognito === !!originWin?.incognito);
 setLangPref(stored.lang);
 applyStaticText();
 const state = stored.state ?? { spaces: [], favorites: [] };
@@ -39,12 +43,13 @@ const host = (url) => {
 };
 
 // 不随输入变的候选:标签页、收藏和固定项、动作
-const tabRows = allTabs
+const tabRows = sideTabs
   .filter((x) => x.windowId !== me.id && !boundTabs.has(x.id))
   .map((x) => ({ ...x, title: session[KEY.hint(x.id)] ?? x.title }))
   .map((x) => ({ group: 'tab', texts: [x.title, x.url], recency: x.lastAccessed, title: x.title || x.url, sub: spaceName(spaceOfTab.get(x.id)) ?? host(x.url), hostSub: !spaceName(spaceOfTab.get(x.id)), img: x.favIconUrl && /^(https?|data):/.test(x.favIconUrl) ? x.favIconUrl : faviconFor(x.url), cmd: { action: 'tab', tabId: x.id, tabWindowId: x.windowId } }));
-// 收藏、固定项的图标和侧边栏里选法一样(icons.js):绑定的标签页自己的 → 从 Arc 带过来的 → Chrome 存的
-const tabById = new Map(allTabs.map((x) => [x.id, x]));
+// 收藏、固定项的图标和侧边栏里选法一样(icons.js):绑定的标签页自己的 → 从 Arc 带过来的 → Chrome 存的。
+// 绑定的标签页也只认同一边的:绑在另一边标签页上的,图标按没开着算,不露出那边的网页
+const tabById = new Map(sideTabs.map((x) => [x.id, x]));
 const arcIcons = stored[ICONS_KEY] ?? {};
 const itemIcon = (item) => {
   const tab = tabById.get(session[KEY.bind(item.id)]);
@@ -150,7 +155,7 @@ function loadHistory() {
   historyTimer = setTimeout(async () => {
     const found = await searchHistory(q, { startTime: Date.now() - 30 * 86400000, maxResults: 30 });
     if (mine !== historySeq) return;
-    const known = new Set([...allTabs.map((x) => addressOf(x.url) ?? x.url), ...itemRows.map((r) => addressOf(r.cmd.url) ?? r.cmd.url)]);
+    const known = new Set([...sideTabs.map((x) => addressOf(x.url) ?? x.url), ...itemRows.map((r) => addressOf(r.cmd.url) ?? r.cmd.url)]);
     history = found
       .filter((x) => x.url && !known.has(addressOf(x.url) ?? x.url))
       .map((x) => ({ group: 'history', texts: [x.title, x.url], recency: x.lastVisitTime, title: x.title || x.url, sub: host(x.url), hostSub: true, img: faviconFor(x.url), cmd: { action: 'url', url: x.url } }));

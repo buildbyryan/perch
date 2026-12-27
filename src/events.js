@@ -1,6 +1,7 @@
 // 把页面和浏览器的事件接到各个操作上。拖拽的事件在 drag.js。
 
 import { $, FALLBACK_ICON } from './dom.js';
+import { nextItemIcon } from './favretry.js';
 import { bindDrag } from './drag.js';
 import { bindKeys } from './keys.js';
 import { backToItem, closeItemTab, openItem, removeItem, toggleItemMute } from './items.js';
@@ -258,7 +259,7 @@ function bindPage() {
     'error',
     (e) => {
       const img = e.target;
-      if (img.tagName === 'IMG' && img.src !== FALLBACK_ICON) img.src = FALLBACK_ICON;
+      if (img.tagName === 'IMG' && img.src !== FALLBACK_ICON && !nextItemIcon(img)) img.src = FALLBACK_ICON;
     },
     true
   );

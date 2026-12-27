@@ -33,8 +33,8 @@ export function toast(text, action, run, opts = {}) {
 // 可撤销的操作都进这个栈:提示条上的「撤销」和 Ctrl/Cmd+Z 走同一条路,后做的先撤。
 // 提示条默认是轻的、3 秒消失(消失以后照样能按 Ctrl/Cmd+Z 撤销);opts 传给 toast,从 Arc 导入、恢复这种大操作用原来的样式和时长
 const undoStack = [];
-export function pushUndo(text, run, opts = { light: true, ms: 3000 }) {
-  const entry = { run, time: Date.now() };
+export function pushUndo(text, run, opts = { light: true, ms: 3000 }, canUndo) {
+  const entry = { run, canUndo, time: Date.now() };
   undoStack.push(entry);
   if (undoStack.length > 30) undoStack.shift();
   toast(text, t('undo'), () => undo(entry), opts);
@@ -42,6 +42,18 @@ export function pushUndo(text, run, opts = { light: true, ms: 3000 }) {
 // entry 为空 = 按了 Ctrl/Cmd+Z:撤销最近的一步。
 // 在浏览器自己的标签栏里关掉的标签页不经过这个栈,所以先看浏览器的「最近关闭」:比栈顶更晚关掉的,先恢复它
 export async function undo(entry) {
+  // 等待确认时不允许同一条提示和快捷键同时执行。取消后可重试。
+  const next = entry ?? undoStack.at(-1);
+  if (!next?.canUndo) return performUndo(entry);
+  if (next.pending) return;
+  next.pending = true;
+  try {
+    await performUndo(entry);
+  } finally {
+    next.pending = false;
+  }
+}
+async function performUndo(entry) {
   if (!entry) {
     entry = undoStack.at(-1);
     const [closed] = await chrome.sessions.getRecentlyClosed().catch(() => []);
@@ -52,6 +64,10 @@ export async function undo(entry) {
     }
   }
   if (!entry) return toast(t('nothingToUndo'), null, null, { light: true });
+  if (entry.canUndo) {
+    if (undoStack.at(-1) !== entry || !(await entry.canUndo())) return;
+    if (undoStack.at(-1) !== entry) return;
+  }
   // 同一步被撤销了两次(按 ⌘Z 等待时又点了提示条上的「撤销」):第二次什么都不做,也不误删栈里别的项
   const i = undoStack.indexOf(entry);
   if (i < 0) return;
@@ -119,9 +135,14 @@ export function showMenu(e, items) {
   menu.style.top = Math.max(4, Math.min(e.clientY, innerHeight - menu.offsetHeight - 4)) + 'px';
 }
 
+// close() 会先清掉 open，再异步触发 close。在上一次请求完成前不能复用同一个对话框。
+let dialogPending = false;
+
 // fields: [{key,label,value}];color 非空时显示颜色选择。取消返回 null。
 // opts.body:标题下面放的一块内容(比如导入时的统计表);opts.cancel 为 false 时只有确定按钮
 export function ask(title, fields, color, okLabel = t('save'), { body, cancel = true } = {}) {
+  if (dialogPending) return Promise.resolve(null);
+  dialogPending = true;
   return new Promise((resolve) => {
     const dlg = $('#dlg');
     const inputs = {};
@@ -173,7 +194,7 @@ export function ask(title, fields, color, okLabel = t('save'), { body, cancel = 
     dlg.showModal();
     // 有输入框时选中第一个;没有输入框、内容里有能滚的统计表(从 Arc 导入)时先聚焦主按钮,不让那块能滚的区域拿到焦点、带一圈焦点框;别的(删空间、恢复到导入之前)照旧焦点在“取消”,回车不会直接执行
     if (fields.length) Object.values(inputs)[0]?.select(); else if (body?.matches?.('.arc-table, :has(.arc-table)')) dlg.querySelector('.btns .primary')?.focus();
-  });
+  }).finally(() => { dialogPending = false; });
 }
 
 // 搜索框平时收起来(顶部只有空间名那一行的放大镜),要用时展开并聚焦。

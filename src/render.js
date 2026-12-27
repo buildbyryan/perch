@@ -2,7 +2,8 @@
 
 import { $, faviconFor, h, icon, tabIcon } from './dom.js';
 import { arcIcons, forgetIcons } from './arcicons.js';
-import { iconKey, pickIcon, shouldForget } from './icons.js';
+import { iconKey, itemIconSources, shouldForget } from './icons.js';
+import { setItemIcon } from './favretry.js';
 import { favColumns, isAway, isFolder, isUnloaded, pinnedItems, sleptFor, stripMotionStyles, TRAIL_SHOW, TRAIL_TTL, trailLeft } from './logic.js';
 import { currentLang, formatDuration, t } from './i18n.js';
 import { applyCursor } from './keys.js';
@@ -231,7 +232,8 @@ export function render() {
   if (!currentSlide()) document.documentElement.style.setProperty('--accent', space.color);
   $('#space-name').textContent = space.name;
   // 空间有 emoji 时,名字前面显示 emoji(和 Arc 一样),没有就是空间颜色的圆点
-  $('#pane .space-head').dataset.emoji = space.emoji ?? '';
+  const pinsToggle = $('#pane #pins-toggle-area');
+  pinsToggle.dataset.emoji = space.emoji ?? '';
   $('#space-private').hidden = !space.noHistory;
 
   // 固定项离开了固定网址时,斜杠后面显示什么:现在是当前网页的标题(没有标题时是网址)。
@@ -242,12 +244,19 @@ export function render() {
     const tab = tabById.get(bind.get(item.id));
     // 休眠了的(包括重启后还没加载的)和下面的标签页一样变淡
     const cls = [kind === 'fav' ? 'tile' : 'row', open && 'open', tab?.active && 'active', tab && isUnloaded(tab) && 'discarded'].filter(Boolean).join(' ');
-    // 图标:标签页自己的 → 从 Arc 带过来的 → Chrome 存的(见 icons.js)。标签页停在这一项的网址上、拿到了自己的图标以后,
-    // 带过来的那张删掉,以后用 Chrome 自己的(免得一直显示 Arc 里的旧图标)
-    const arc = arcIcons[iconKey(item.url)];
+    // 移到收藏后仍按同样的顺序用图标。网站给的地址实际能显示,再删除带过来的旧图标。
+    const key = iconKey(item.url);
+    const arc = arcIcons[key];
     const tabAway = !!tab && isAway(item.url, tab.url || tab.pendingUrl);
-    if (arc && shouldForget(tab, tabAway) && !passive()) forgetIcons([iconKey(item.url)]);
-    const img = h('img', { class: 'icon', src: pickIcon({ url: item.url, tab, away: tabAway, arc }, faviconFor), alt: '', draggable: false });
+    const img = h('img', { class: 'icon', alt: '', draggable: false });
+    const sources = itemIconSources({ url: item.url, tab, away: tabAway, arc }, faviconFor);
+    setItemIcon(img, sources);
+    if (arc && shouldForget(tab, tabAway)) {
+      const first = img.src;
+      img.addEventListener('load', () => {
+        if (img.isConnected && img.src === first && img.naturalWidth && !passive() && arcIcons[key] === arc) forgetIcons([key]);
+      }, { once: true });
+    }
     const tip = item.alias ? `${item.alias} · ${item.title}` : item.title;
     // 绑定的标签页正在发声或已静音:收藏在图标右上角显示小喇叭,固定标签在行右侧显示喇叭按钮,点了切换静音
     const muted = tab?.mutedInfo?.muted;
@@ -332,11 +341,11 @@ export function render() {
     return [folderEl(x, false), ...kids.map((i) => itemEl(i, 'pin', true)), !kids.length && h('div', { class: 'folder-empty' }, t('folderEmpty'))].filter(Boolean);
   });
   $('#pins').replaceChildren(...(pins.length || query ? pins : [h('div', { class: 'hint' }, t('pinsHint'))]));
-  // 固定标签折叠了(点空间名切换,每个空间各记各的):行都还画着,由样式藏起来,只留当前正在看的那个;
-  // 拖拽时样式会临时全部放出来,方便拖进去。搜索时不折叠
+  // 每个空间单独记住折叠状态。只藏列表,不改变当前标签或绑定。搜索和拖拽时临时展开。
   const collapsed = !!space.pinsCollapsed && !query;
   $('#pins').classList.toggle('pins-collapsed', collapsed);
-  document.body.classList.toggle('pins-collapsed', collapsed);
+  pinsToggle.setAttribute('aria-expanded', String(!collapsed));
+  pinsToggle.disabled = !!query;
   // 折叠时空间名后面标着里面开着几个标签页(一个都没开就不标)
   const openPins = pinnedItems(space).filter((i) => bind.has(i.id)).length;
   $('#pins-count').hidden = !collapsed || !openPins;
@@ -684,6 +693,8 @@ export function updateScrollFades() {
 const SNAPSHOT_PARTS = ['favs', 'space-name', 'pins', 'tabs', 'spaces'];
 let snapshotTimer;
 function saveSnapshot() {
+  // 无痕窗口里不存:那里的标签页标题、网址不留下来。嵌在无痕网页里的那一份这个值是 true(实测);拿不到时也当无痕,不存
+  if (chrome.extension?.inIncognitoContext !== false) return;
   clearTimeout(snapshotTimer);
   snapshotTimer = setTimeout(() => {
     // 还有正在收起的行:等它们拿掉再存,免得下次打开时先闪出一行已经关掉的
@@ -697,8 +708,9 @@ function saveSnapshot() {
       const text = {};
       for (const el of document.querySelectorAll('[data-i18n],[data-i18n-title],[data-i18n-placeholder]'))
         for (const k of [el.dataset.i18n, el.dataset.i18nTitle, el.dataset.i18nPlaceholder]) if (k) text[k] = t(k);
-      // emoji:空间名前面那个(写在 .space-head 的 data-emoji 上),不存的话打开时会先闪一下圆点
-      localStorage.setItem('snapshot', JSON.stringify({ html, accent, emoji: activeSpace().emoji ?? '', cols: $('#favs').style.getPropertyValue('--cols'), lang: document.documentElement.lang, text }));
+      // innerHTML 不包含固定区自身的折叠状态,单独保存以免切页时先闪出整个列表。
+      const pinsCollapsed = $('#pins').classList.contains('pins-collapsed');
+      localStorage.setItem('snapshot', JSON.stringify({ html, accent, emoji: activeSpace().emoji ?? '', pinsCollapsed, cols: $('#favs').style.getPropertyValue('--cols'), lang: document.documentElement.lang, text }));
     } catch {}
   }, 300);
 }

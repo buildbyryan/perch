@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parseArc } from '../src/arc.js';
-import { addWithin, iconKey, isPng, itemKeys, pickIcon, shouldForget, unreferenced } from '../src/icons.js';
+import { addWithin, iconKey, isPng, itemIconSources, itemKeys, pickIcon, shouldForget, unreferenced } from '../src/icons.js';
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const fav = (u) => `fav:${u}`;
@@ -52,6 +52,96 @@ test('shouldForget:停在这一项的网址上并且拿到了自己的图标才�
   assert.equal(shouldForget({ favIconUrl: 'https://a.com/i.png' }, true), false);
   assert.equal(shouldForget({ favIconUrl: 'https://a.com/i.png' }, false), true);
   assert.equal(shouldForget({ favIconUrl: 'chrome://favicon' }, false), false);
+});
+
+test('固定和收藏共用图标顺序：失去绑定后只查导入图标和本机缓存，偏离地址不误用原图标', () => {
+  const url = 'https://site.example.invalid/home';
+  const root = 'https://site.example.invalid/';
+  const tab = { url, favIconUrl: 'https://cdn.example.invalid/icon.ico' };
+  assert.deepEqual(itemIconSources({ url, tab, arc: ARC }, fav), [tab.favIconUrl, ARC, fav(url), fav(root)]);
+  assert.deepEqual(itemIconSources({ url, arc: ARC }, fav), [ARC, fav(url), fav(root)]);
+  assert.deepEqual(itemIconSources({ url }, fav), [fav(url), fav(root)]);
+  assert.deepEqual(itemIconSources({ url: root }, fav), [fav(root)]);
+  const other = 'https://other.invalid:444/a';
+  assert.deepEqual(itemIconSources({ url, arc: ARC, tab: { pendingUrl: other }, away: true }, fav), [fav(other), fav('https://other.invalid:444/')]);
+  assert.deepEqual(itemIconSources({ url: 'file:///test' }, fav), [fav('file:///test')]);
+});
+
+test('图标地址损坏或本机返回地球时只重试本机缓存；首页、原网址先后恢复，重试有上限', async (t) => {
+  const handlers = {}, timers = new Map(), requests = [];
+  let img, n = 0;
+  class Icon {
+    isConnected = true;
+    naturalWidth = 32;
+    pixel = 0; // 模拟 Chrome 的地球
+    cloneNode() { return Object.assign(new Icon(), { src: this.src }); }
+    replaceWith(other) { this.isConnected = false; img = other; }
+  }
+  const mock = {
+    chrome: { runtime: { getURL: (s) => 'chrome-extension://test' + s }, tabs: { onUpdated: { addListener: (fn) => (handlers.tab = fn) } } },
+    document: { addEventListener: (name, fn) => (handlers[name] = fn), querySelectorAll: () => [img] },
+    HTMLImageElement: Icon,
+    Image: class { pixel = 0; set src(v) { this.onload(); } },
+    OffscreenCanvas: class {
+      getContext() {
+        return { drawImage: (source) => (this.pixel = source.pixel), getImageData: () => ({ data: [this.pixel] }) };
+      }
+    },
+    setTimeout: (fn, ms) => { timers.set(++n, { fn, ms }); return n; },
+    clearTimeout: (id) => timers.delete(id),
+    fetch: async (src, opts) => { requests.push([src, opts.cache]); return { blob: () => src }; },
+    createImageBitmap: async (src) => ({ pixel: good.has(src) ? 1 : 0, close() {} }),
+  };
+  const good = new Set();
+  for (const [key, value] of Object.entries(mock)) {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => saved ? Object.defineProperty(globalThis, key, saved) : delete globalThis[key]);
+    globalThis[key] = value;
+  }
+  const { nextItemIcon, setItemIcon, watchFavicons } = await import('../src/favretry.js');
+  const { faviconFor } = await import('../src/dom.js');
+  watchFavicons();
+  const loadImage = async (pixel = 0) => { img.pixel = pixel; await handlers.load({ target: img }); };
+  const tick = async (expected) => {
+    const [key, { fn, ms }] = timers.entries().next().value;
+    timers.delete(key);
+    assert.equal(ms, expected);
+    await fn();
+  };
+  const url = 'https://site.example.invalid/home', page = faviconFor(url), home = faviconFor('https://site.example.invalid/');
+  const tab = { url, favIconUrl: 'https://cdn.example.invalid/icon.ico' };
+  img = new Icon();
+  setItemIcon(img, itemIconSources({ url, tab, arc: ARC }, faviconFor));
+  assert.equal(img.src, tab.favIconUrl);
+  assert.equal(nextItemIcon(img), true);
+  assert.equal(img.src, ARC);
+  assert.equal(nextItemIcon(img), true);
+  assert.equal(img.src, page);
+  await loadImage();
+  assert.equal(img.src, home);
+  await loadImage();
+  assert.equal(nextItemIcon(img), false);
+  good.add(home);
+  await tick(1500); // 原网址还是地球
+  await tick(1500); // 首页先恢复
+  await loadImage(1);
+  assert.equal(img.src, home);
+  assert.deepEqual(requests, [[page, 'reload'], [home, 'reload']]);
+  good.add(page);
+  handlers.tab(42, { status: 'complete' }, tab);
+  await tick(500);
+  assert.equal(img.src, page);
+  await loadImage(1);
+  assert.equal(timers.size, 0);
+  // 曾有真图标，同一地址又返回地球。模拟断网、重新渲染，不能无限请求。
+  good.clear();
+  img = new Icon();
+  setItemIcon(img, [page]);
+  await loadImage();
+  for (const ms of [1500, 5000, 15000, 45000]) await tick(ms);
+  await loadImage();
+  assert.equal(timers.size, 0);
+  assert.ok(requests.every(([src]) => src === page || src === home));
 });
 
 test('addWithin:已有的不换,单张太大、不是 PNG data URL 的不要,到总量上限就停', () => {

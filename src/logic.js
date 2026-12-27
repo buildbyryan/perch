@@ -60,9 +60,11 @@ export const urlOf = (tab) => tab.url || tab.pendingUrl || '';
 // 存进 chrome.storage.local 的标签页快照(重启、重新加载后靠它把数据对回去,见 background.js 的 saveSnapshot)。
 // 无痕窗口的标签页不存:不把无痕的网址写进本机存储。p(父标签页)是父标签页在快照里的下标,按过滤后的列表算;
 // 父标签页是无痕的(或者不在了)就没有 p
-export function snapshotTabs(tabs, session) {
+// groups 是现在所有的标签页分组
+export function snapshotTabs(tabs, session, groups = []) {
   const kept = tabs.filter((t) => !t.incognito);
   const pos = new Map(kept.map((t, i) => [t.id, i]));
+  const groupOf = new Map(groups.map((g) => [g.id, g]));
   const binds = new Map();
   for (const [k, v] of Object.entries(session)) {
     if (hasPrefix(k, PREFIX.bind)) binds.set(v, [...(binds.get(v) ?? []), k.slice(2)]);
@@ -77,7 +79,39 @@ export function snapshotTabs(tabs, session) {
     b: binds.get(t.id),
     z: session[KEY.slept(t.id)],
     v: session[KEY.seen(t.id)],
+    l: session[KEY.loose(t.id)],
+    g: session[KEY.group(t.groupId)], // 所在的分组是哪个空间的('' 是用户的)
+    o: session[KEY.made(t.groupId)], // 所在的分组是不是后台建的
+    n: groupOf.get(t.groupId)?.title, // 所在的分组的名字、颜色:重启后对得上才采信 g、o(见 groupOwner)
+    c: groupOf.get(t.groupId)?.color,
   }));
+}
+
+// 重启、更新后,现在的一个分组是谁的:看里面对上了快照的标签页(entries,快照里的条目)原来在谁的分组里。
+// 返回 { space: 空间 id 或 ''(用户的), made: 是不是后台建的 };看不出来返回 null。
+// 标签页对快照只看网址和位置,会对错人(两个窗口里同一个位置开着同一个网址):分组现在的名字、颜色和那个标签页原来所在的分组不一样、
+// 也不是它说的那个空间现在的名字、颜色时,它的说法不采信。
+// 说法不一致时取多数(一样多就当成用户的),不算后台建的;里面没对上快照的标签页(有 strangers 个)比对上的还多,也不算
+// (个别对不上是常事:关浏览器前一刻网页自己跳了地址,刚从里面点开了新的)。
+// old:快照是旧版本存的,没记分组。那些版本里空间的分组一直由后台管着(名字、颜色、成员),所以名字和颜色都和某个空间一致、
+// 里面的标签页全对上了而且都属于这个空间的,才算后台建的
+export function groupOwner(entries, { old, strangers, group, spaces }) {
+  if (old) {
+    const space = spaces.find((s) => s.name === group.title && groupColor(s.color) === group.color);
+    const pins = new Set(space && pinnedItems(space).map((i) => i.id));
+    const mine = (e) => e.s === space.id || e.b?.some((id) => pins.has(id));
+    return space && !strangers && entries.length && entries.every(mine) ? { space: space.id, made: true } : null;
+  }
+  const looks = (title, color) => group.title === title && group.color === color;
+  const sure = (e) => {
+    const space = spaces.find((s) => s.id === e.g);
+    return looks(e.n, e.c) || (!!space && looks(space.name, groupColor(space.color)));
+  };
+  const votes = new Map();
+  for (const e of entries) if (e.g != null && sure(e)) votes.set(e.g, (votes.get(e.g) ?? 0) + 1);
+  if (!votes.size) return null;
+  const [space] = [...votes].sort(([a, x], [b, y]) => y - x || !!a - !!b)[0];
+  return { space, made: !!space && strangers <= entries.length && votes.size === 1 && entries.every((e) => e.g == null || (e.o && sure(e))) };
 }
 
 // 搜索词为空,或者任意一段文字包含它(不分大小写)
@@ -169,11 +203,15 @@ export function groupColor(hex) {
 
 // 顶部标签栏应有的样子:[{ spaceId, ids }],从左到右。spaceId 为 null 的一块是收藏(不进分组)。
 // 顺序和侧边栏一致:收藏;然后每个空间按空间顺序,先固定标签,再列表(子标签紧跟父标签)。
-// tabs 是本窗口未被浏览器原生固定的标签页(按 index 排好);不属于任何现有空间的归入当前空间
-export function buildLayout(state, session, tabs) {
+// tabs 是本窗口未被浏览器原生固定的标签页(按 index 排好);不属于任何现有空间的归入当前空间。
+// 空间里有用户从分组里拿出来的标签页(带 l: 标记,不再进分组)时,这个空间最多拆成三块:在分组左边的(out)、进分组的、在分组右边的(out)。
+// 左右按标签页现在的位置算,所以排好以后再算一遍还是一样。groupOf:空间 id -> 它在这个窗口里的分组;
+// 还没有分组时,以要进分组的标签页里最靠左的那个为界
+export function buildLayout(state, session, tabs, groupOf = new Map()) {
   const spaceIds = new Set((state?.spaces ?? []).map((s) => s.id));
   const spaceOf = tabSpaces(state, session);
   const ids = new Set(tabs.map((t) => t.id));
+  const pos = new Map(tabs.map((t, i) => [t.id, i]));
   const boundTab = (item) => {
     const id = session[`${PREFIX.bind}:${item.id}`];
     return ids.has(id) ? id : null;
@@ -191,10 +229,21 @@ export function buildLayout(state, session, tabs) {
   };
   for (const space of state?.spaces ?? []) {
     const listed = tabs.filter((t) => !used.has(t.id) && !pinned.has(t.id) && home(t) === space.id);
-    chunks.push({
-      spaceId: space.id,
-      ids: [...pinnedItems(space).flatMap((item) => take(boundTab(item))), ...buildTree(listed, parents).flatMap(({ tab }) => take(tab.id))],
-    });
+    const pins = pinnedItems(space).flatMap((item) => take(boundTab(item)));
+    const part = (ok) => [...pins.filter(ok), ...buildTree(listed.filter((t) => ok(t.id)), parents).flatMap(({ tab }) => take(tab.id))];
+    const isOut = (id) => !!session[`${PREFIX.loose}:${id}`];
+    const all = [...pins, ...listed.map((t) => t.id)];
+    if (!all.some(isOut)) {
+      chunks.push({ spaceId: space.id, ids: part(() => true) });
+      continue;
+    }
+    const members = groupOf.has(space.id) ? tabs.filter((t) => t.groupId === groupOf.get(space.id)).map((t) => t.id) : [];
+    const edge = Math.min(...(members.length ? members : all.filter((id) => !isOut(id))).map((id) => pos.get(id)));
+    chunks.push(
+      { spaceId: space.id, out: true, ids: part((id) => isOut(id) && pos.get(id) < edge) },
+      { spaceId: space.id, ids: part((id) => !isOut(id)) },
+      { spaceId: space.id, out: true, ids: part((id) => isOut(id) && pos.get(id) >= edge) }
+    );
   }
   return chunks.filter((c) => c.ids.length);
 }

@@ -9,7 +9,10 @@ function paintSnapshot() {
     for (const [id, html] of Object.entries(snap.html)) document.getElementById(id).innerHTML = html;
     document.documentElement.style.setProperty('--accent', snap.accent);
     document.getElementById('favs').style.setProperty('--cols', snap.cols);
-    document.querySelector('#pane .space-head').dataset.emoji = snap.emoji ?? '';
+    const pinsToggle = document.getElementById('pins-toggle-area');
+    pinsToggle.dataset.emoji = snap.emoji ?? '';
+    pinsToggle.setAttribute('aria-expanded', String(!snap.pinsCollapsed));
+    document.getElementById('pins').classList.toggle('pins-collapsed', !!snap.pinsCollapsed);
     if (snap.lang) document.documentElement.lang = snap.lang;
     const text = snap.text || {};
     for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = text[el.dataset.i18n] ?? el.textContent;
